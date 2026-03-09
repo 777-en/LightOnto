@@ -11,7 +11,7 @@
 ┌──────────────────────────────────────┐
 │           LLM Agentic 层             │
 │  ┌───────────────────────────────┐   │
-│  │      LangGraph Agent          │   │
+│  │  ReAct Agent (LiteLLM)        │   │
 │  │  get_ontology_schema()        │   │
 │  │  execute_sql()                │   │
 │  └───────────────────────────────┘   │
@@ -21,6 +21,7 @@
 ┌──────────────────────────────────────┐
 │         统一语义层 (FastAPI)          │
 │  GET  /ontology/entities             │
+│  GET  /ontology/entities/{name}      │
 │  GET  /ontology/schema               │
 │  GET  /ontology/schema/text          │
 │  POST /query                         │
@@ -41,26 +42,30 @@
 ```
 demo260309/
 ├── agentic/
-│   ├── agent.py          # LangGraph Agent 主循环
-│   ├── tools.py          # Agent 工具（调用语义层 HTTP API）
+│   ├── agent.py          # ReAct Agent 主循环（LiteLLM + LangChain 消息/工具）
+│   ├── tools.py          # Agent 工具（get_ontology_schema / execute_sql，调用语义层 HTTP API）
 │   └── prompts.py        # SQL 生成系统提示词
 ├── semantic/
 │   ├── api.py            # FastAPI 应用（本体查询 + 统一读取接口）
-│   ├── query_engine.py   # 查询验证与路由
+│   ├── query_engine.py   # 查询验证与路由（只读 SELECT）
 │   └── ontology/
 │       ├── models.py     # Pydantic 本体模型（Entity / Property / Relationship）
-│       ├── registry.py   # 内存本体注册表（单例）
-│       └── loader.py     # 从 YAML 文件加载本体定义
+│       ├── registry.py   # 内存本体注册表
+│       └── loader.py     # 从 YAML 文件加载本体定义（支持多文件合并）
 ├── data/
 │   ├── base.py           # 抽象 DataSource 接口
 │   ├── mysql.py          # MySQL 实现（SQLAlchemy）
 │   └── factory.py        # DataSource 工厂（按配置实例化）
 ├── definitions/
 │   ├── example.yaml      # 示例本体定义（零售业务域）
+│   ├── gonghang_ontology.yaml  # 工行领域本体示例（机构、指标、客户、产品等）
 │   └── init_db.sql       # 建表及示例数据 SQL
+├── scripts/
+│   ├── run_sql_folder.py # 批量执行指定目录下 .sql 文件（可用于初始化或迁移）
+│   └── fix_mysql_collation.sql  # MySQL 排序规则统一脚本
 ├── config/
 │   └── settings.py       # Pydantic Settings（读取 .env 环境变量）
-├── main.py               # CLI 入口
+├── main.py               # CLI 入口（serve / ask / validate）
 ├── requirements.txt
 └── .env.example
 ```
@@ -95,8 +100,17 @@ DATASOURCE_URL=mysql+pymysql://root:password@127.0.0.1:3306/demo
 
 ### 3. 初始化数据库
 
+使用单文件：
+
 ```bash
 mysql -u root -p < definitions/init_db.sql
+```
+
+或使用脚本批量执行 `definitions` 目录下所有 `.sql` 文件（需先安装 `pymysql`）：
+
+```bash
+python scripts/run_sql_folder.py definitions --url "mysql+pymysql://root:password@127.0.0.1:3306/demo"
+# 或: python scripts/run_sql_folder.py definitions -h 127.0.0.1 -u root -p
 ```
 
 ### 4. 启动语义层 API 服务
@@ -105,7 +119,7 @@ mysql -u root -p < definitions/init_db.sql
 python main.py serve
 ```
 
-服务启动后访问 `http://localhost:8000/docs` 可查看交互式 API 文档。
+可选参数：`--host`、`--port`、`--debug`（开启调试日志与热重载）。服务启动后访问 `http://localhost:8000/docs` 可查看交互式 API 文档。
 
 ### 5. 提问
 
@@ -117,17 +131,29 @@ python main.py ask "来自上海的客户共有几位？"
 python main.py ask "每个品类的商品平均价格是多少？"
 ```
 
+若语义层不在本机 8000 端口，可指定 `--semantic-url`：
+
+```bash
+python main.py ask --semantic-url http://other-host:8000 "你的问题"
+```
+
 **方式 B — 单进程独立运行（无需额外终端）：**
 
 ```bash
 python main.py ask --standalone "所有已完成订单的总金额是多少？"
 ```
 
+standalone 模式下会在进程内启动语义层并临时监听端口，无需单独开终端跑 `serve`。
+
 ### 6. 验证本体定义
+
+校验 `ONTOLOGY_DEFINITIONS_PATH` 中的 YAML 是否合法并打印实体摘要：
 
 ```bash
 python main.py validate
 ```
+
+可选加 `--debug` 查看详细日志。
 
 ## 本体定义格式
 
@@ -158,6 +184,9 @@ entities:
         type: many_to_one
         join_on: "orders.customer_id = customers.id"
 ```
+
+- 属性默认与表列同名；若列名与语义名不同，可用 `column: 实际列名`（如 `gonghang_ontology.yaml` 中的用法）。
+- 多实体、多文件会合并为同一本体（loader 支持多文件合并）。
 
 多个 YAML 文件可通过逗号分隔配置：
 
@@ -190,6 +219,19 @@ if datasource_type == "postgresql":
 
 3. 将 `.env` 中的 `DATASOURCE_TYPE` 改为 `postgresql`。
 
+## MySQL 排序规则错误 (1267)
+
+若出现 `Illegal mix of collations (utf8mb4_general_ci,IMPLICIT) and (utf8mb4_0900_ai_ci,IMPLICIT)`：
+
+- 连接层已自动设置 `SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci`，可缓解字面量与列比较的情况。
+- 若 SQL 中比较的是**不同表的两列**（如 JOIN），需在库表层面统一排序规则。在目标库下执行：
+
+```bash
+mysql -u user -p your_database < scripts/fix_mysql_collation.sql
+```
+
+或在 MySQL 里先 `USE your_database;` 再执行 `scripts/fix_mysql_collation.sql` 中的语句。脚本会将当前库及所有表转为 `utf8mb4_unicode_ci`。
+
 ## 语义层 API 端点
 
 | 方法 | 路径 | 说明 |
@@ -204,10 +246,11 @@ if datasource_type == "postgresql":
 
 通过 `litellm` 统一适配，`LLM_MODEL` 环境变量格式为 `provider/model-name`：
 
-| 提供商 | 示例配置 |
-|--------|---------|
-| OpenAI | `openai/gpt-4o` |
-| Anthropic | `anthropic/claude-3-5-sonnet-20241022` |
-| Azure OpenAI | `azure/gpt-4o` |
-| Ollama（本地）| `ollama/llama3` |
-| Google Gemini | `gemini/gemini-1.5-pro` |
+| 提供商 | 示例配置 | 环境变量 |
+|--------|---------|----------|
+| OpenAI | `openai/gpt-4o` | `OPENAI_API_KEY` |
+| Anthropic | `anthropic/claude-3-5-sonnet-20241022` | `ANTHROPIC_API_KEY` |
+| **DeepSeek** | `deepseek/deepseek-chat`、`deepseek/deepseek-coder`、`deepseek/deepseek-reasoner` | `DEEPSEEK_API_KEY` |
+| Azure OpenAI | `azure/gpt-4o` | Azure 相关变量 |
+| Ollama（本地）| `ollama/llama3` | 无需 API Key |
+| Google Gemini | `gemini/gemini-1.5-pro` | `GEMINI_API_KEY` |

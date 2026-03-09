@@ -15,7 +15,7 @@ When answering a user question:
 ## SQL Generation Rules
 
 - Only generate SELECT queries. Never generate INSERT, UPDATE, DELETE, DROP, or any mutating SQL.
-- Use the exact table names and column names specified in the ontology (the `table` field of each entity, and the `name` field of each property).
+- Use the exact table names from the ontology. For each property, use the **column** name shown in the schema (the "column: X" mapping) in your SQL; when property name and column differ, the column is the one in the database.
 - When joining tables, use the `join_on` condition from the ontology relationship definition.
 - Always include a reasonable LIMIT (e.g. LIMIT 100) unless the user explicitly asks for all records or aggregates.
 - Prefer aggregation (COUNT, SUM, AVG, GROUP BY) for summary questions.
@@ -43,7 +43,7 @@ SQL_GENERATION_PROMPT = """Based on the following enterprise ontology schema and
 ## Instructions
 
 - Return ONLY the SQL query, no explanation.
-- Use exact table and column names from the ontology.
+- Use exact table names and the column names from the ontology (each property lists its table column; use that in SQL).
 - Use JOINs where relationships are needed.
 - Include a LIMIT clause unless it's an aggregation query.
 """

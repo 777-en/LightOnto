@@ -81,6 +81,7 @@ def _parse_property(raw: dict) -> Property:
     return Property(
         name=raw["name"],
         type=raw.get("type", "string"),
+        column=raw.get("column"),
         description=raw.get("description"),
         primary_key=raw.get("primary_key", False),
         nullable=raw.get("nullable", True),

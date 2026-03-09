@@ -8,3 +8,15 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local env and secrets (do not commit)
+.env
+
+# IDE / editor
+.cursor/
+.idea/
+*.swp
+*.swo
+
+# Specstory / local history (optional, remove if you want to track)
+.specstory/

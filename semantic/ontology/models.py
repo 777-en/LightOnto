@@ -8,12 +8,20 @@ from pydantic import BaseModel, Field
 class Property(BaseModel):
     """Represents a single attribute/column of an entity."""
 
-    name: str = Field(description="Attribute name (maps to column name in the table)")
+    name: str = Field(description="Attribute name (semantic name in ontology)")
     type: str = Field(description="Data type, e.g. integer, string, datetime, float, boolean")
+    column: Optional[str] = Field(
+        default=None,
+        description="Table column name; when omitted, defaults to name (property name = column name)",
+    )
     description: Optional[str] = Field(default=None, description="Human-readable semantic description")
     primary_key: bool = Field(default=False, description="Whether this attribute is the primary key")
     nullable: bool = Field(default=True)
     example: Optional[Any] = Field(default=None, description="Representative example value")
+
+    def resolve_column(self) -> str:
+        """Return the actual table column name (column if set, else name)."""
+        return self.column if self.column is not None else self.name
 
 
 class Relationship(BaseModel):
@@ -62,8 +70,10 @@ class Entity(BaseModel):
         for prop in self.properties:
             pk_marker = " [PK]" if prop.primary_key else ""
             nullable_marker = "" if prop.nullable else " [NOT NULL]"
+            col = prop.resolve_column()
+            col_hint = f" → column: {col}" if col != prop.name else ""
             desc = f" — {prop.description}" if prop.description else ""
-            lines.append(f"    - {prop.name}: {prop.type}{pk_marker}{nullable_marker}{desc}")
+            lines.append(f"    - {prop.name}{col_hint}: {prop.type}{pk_marker}{nullable_marker}{desc}")
 
         if self.relationships:
             lines.append("  Relationships:")
