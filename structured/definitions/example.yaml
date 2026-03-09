@@ -1,0 +1,150 @@
+version: "1.0"
+description: "零售业务领域本体 — 涵盖客户、商品、订单及库存"
+
+entities:
+  - name: Customer
+    description: "企业客户，可以下单购买商品"
+    table: customers
+    properties:
+      - name: id
+        type: integer
+        primary_key: true
+        nullable: false
+        description: "客户唯一标识"
+      - name: name
+        type: string
+        nullable: false
+        description: "客户姓名"
+        example: "张三"
+      - name: email
+        type: string
+        nullable: true
+        description: "联系邮箱"
+      - name: phone
+        type: string
+        nullable: true
+        description: "联系电话"
+      - name: city
+        type: string
+        nullable: true
+        description: "客户所在城市"
+        example: "上海"
+      - name: created_at
+        type: datetime
+        nullable: false
+        description: "注册时间"
+    relationships:
+      - target: Order
+        type: one_to_many
+        description: "一个客户可以有多个订单"
+        join_on: "customers.id = orders.customer_id"
+
+  - name: Product
+    description: "在售商品"
+    table: products
+    properties:
+      - name: id
+        type: integer
+        primary_key: true
+        nullable: false
+        description: "商品唯一标识"
+      - name: name
+        type: string
+        nullable: false
+        description: "商品名称"
+        example: "无线蓝牙耳机"
+      - name: category
+        type: string
+        nullable: true
+        description: "商品品类"
+      - name: price
+        type: decimal
+        nullable: false
+        description: "商品单价（人民币元）"
+      - name: stock_quantity
+        type: integer
+        nullable: false
+        description: "当前库存数量"
+      - name: created_at
+        type: datetime
+        nullable: false
+        description: "商品上架时间"
+    relationships:
+      - target: OrderItem
+        type: one_to_many
+        description: "一个商品可以出现在多个订单明细中"
+        join_on: "products.id = order_items.product_id"
+
+  - name: Order
+    description: "客户提交的购买订单"
+    table: orders
+    properties:
+      - name: id
+        type: integer
+        primary_key: true
+        nullable: false
+        description: "订单唯一标识"
+      - name: customer_id
+        type: integer
+        nullable: false
+        description: "所属客户 ID"
+      - name: status
+        type: string
+        nullable: false
+        description: "订单状态：pending/paid/shipped/completed/cancelled"
+      - name: total_amount
+        type: decimal
+        nullable: false
+        description: "订单总金额（人民币元）"
+      - name: created_at
+        type: datetime
+        nullable: false
+        description: "下单时间"
+      - name: updated_at
+        type: datetime
+        nullable: true
+        description: "最后更新时间"
+    relationships:
+      - target: Customer
+        type: many_to_one
+        description: "订单属于一个客户"
+        join_on: "orders.customer_id = customers.id"
+      - target: OrderItem
+        type: one_to_many
+        description: "一个订单包含多个订单明细"
+        join_on: "orders.id = order_items.order_id"
+
+  - name: OrderItem
+    description: "订单中的单条商品明细"
+    table: order_items
+    properties:
+      - name: id
+        type: integer
+        primary_key: true
+        nullable: false
+        description: "明细唯一标识"
+      - name: order_id
+        type: integer
+        nullable: false
+        description: "所属订单 ID"
+      - name: product_id
+        type: integer
+        nullable: false
+        description: "商品 ID"
+      - name: quantity
+        type: integer
+        nullable: false
+        description: "购买数量"
+      - name: unit_price
+        type: decimal
+        nullable: false
+        description: "下单时的商品单价"
+    relationships:
+      - target: Order
+        type: many_to_one
+        description: "明细属于一个订单"
+        join_on: "order_items.order_id = orders.id"
+      - target: Product
+        type: many_to_one
+        description: "明细对应一个商品"
+        join_on: "order_items.product_id = products.id"

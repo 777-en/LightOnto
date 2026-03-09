@@ -1,0 +1,31 @@
+# Dual-Ontology Agent — Dependencies
+
+# LLM & Agent
+langchain>=0.3.0
+langchain-openai>=0.2.0
+langchain-anthropic>=0.2.0
+langgraph>=0.2.0
+
+# Unstructured (Neo4j + Elasticsearch)
+elasticsearch>=8.0.0
+neo4j>=5.0.0
+
+# Structured (Semantic Layer + MySQL)
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+httpx>=0.27.0
+sqlalchemy>=2.0.0
+pymysql>=1.1.0
+cryptography>=43.0.0
+
+# Config & Validation
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+python-dotenv>=1.0.0
+
+# Ontology (YAML)
+pyyaml>=6.0.2
+
+# CLI
+typer>=0.13.0
+rich>=13.9.0

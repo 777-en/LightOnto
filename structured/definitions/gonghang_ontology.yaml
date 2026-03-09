@@ -1,0 +1,854 @@
+version: "1.0"
+description: "工行领域本体 — 机构、指标描述、客户、产品及各类 KPI 指标（本外币存款/贷款、理财、营业收入等）"
+
+entities:
+  # ---------------------------------------------------------------------------
+  # 机构
+  # ---------------------------------------------------------------------------
+  - name: Organ
+    description: "机构 (Organ)"
+    table: dam_par_organ
+    properties:
+      - name: id
+        column: organ_code
+        type: string
+        primary_key: true
+        nullable: false
+        description: "主键，与 organ_code 一致"
+      - name: organ_code
+        column: organ_code
+        type: string
+        nullable: false
+        description: "机构编码"
+      - name: organ_level
+        column: organ_level
+        type: string
+        nullable: true
+        description: "机构层级"
+      - name: organ_name
+        column: organ_name
+        type: string
+        nullable: true
+        description: "机构名称"
+      - name: parent_code
+        column: parent_code
+        type: string
+        nullable: true
+        description: "上级机构编码"
+    relationships:
+      - target: Organ
+        type: one_to_many
+        description: "下辖子机构 (Own)"
+        join_on: "dam_par_organ.organ_code = dam_par_organ.parent_code"
+      - target: Person
+        type: one_to_many
+        description: "下钻分析-客户 (AnalysisKpiIn)"
+        join_on: "dam_par_organ.organ_code = index_name_rank_person.organ_code"
+      - target: Product
+        type: one_to_many
+        description: "下钻分析-产品 (AnalysisKpiIn)"
+        join_on: "dam_par_organ.organ_code = index_name_rank_organ.organ_code"
+      - target: KpiOfDailyCompanyDepositByRMBAndForeign
+        type: one_to_many
+        description: "持有-本外币公司存款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfDailyCompanyDepositByRMB
+        type: one_to_many
+        description: "持有-人民币公司存款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfDailyCompanyDepositByForeign
+        type: one_to_many
+        description: "持有-外币公司存款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfDailyCompanyTimeDeposit
+        type: one_to_many
+        description: "持有-公司定期存款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfDailyCompanyDemandDeposit
+        type: one_to_many
+        description: "持有-公司活期存款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfCorporateWealthManagement
+        type: one_to_many
+        description: "持有-法人理财 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfDailyPersonalLoanByRMBAndForeign
+        type: one_to_many
+        description: "持有-本外币个人贷款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfDailyPersonalHousingLoan
+        type: one_to_many
+        description: "持有-个人住房贷款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfDailyPersonalConsumptionLoan
+        type: one_to_many
+        description: "持有-个人消费贷款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfDailyPersonalBusinessLoan
+        type: one_to_many
+        description: "持有-个人经营性贷款日均余额 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfOperatingIncome
+        type: one_to_many
+        description: "持有-营业收入 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfNetFeeAndCommissionIncome
+        type: one_to_many
+        description: "持有-手佣净收入 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfNetInterestIncome
+        type: one_to_many
+        description: "持有-利息净收入 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfTotalDeposit
+        type: one_to_many
+        description: "持有-各项存款 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+      - target: KpiOfTotalLoan
+        type: one_to_many
+        description: "持有-各项贷款 (Hold)"
+        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
+
+  # ---------------------------------------------------------------------------
+  # 指标描述（主表 all_report_desc；另有 all_index_struct 可关联）
+  # ---------------------------------------------------------------------------
+  - name: KpiDescription
+    description: "指标描述 (KpiDescription)"
+    table: all_report_desc
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+        description: "复合主键 kpi_code + kpi_attribute + prod_code"
+      - name: kpi_code
+        column: kpi_code
+        type: string
+        nullable: false
+        description: "指标编码"
+      - name: kpi_attribute
+        column: kpi_attribute
+        type: string
+        nullable: false
+        description: "指标属性"
+      - name: prod_code
+        column: prod_code
+        type: string
+        nullable: false
+        description: "产品编码"
+      - name: name
+        column: kpi_name
+        type: string
+        nullable: true
+        description: "指标名称"
+      - name: curr_cd
+        column: curr_cd
+        type: string
+        nullable: true
+        description: "币种"
+      - name: index_num
+        column: index_num
+        type: string
+        nullable: true
+        description: "序号（来自 all_index_struct）"
+      - name: organ_type
+        column: organ_type
+        type: string
+        nullable: true
+        description: "机构类型（来自 all_index_struct）"
+    relationships: []
+
+  # ---------------------------------------------------------------------------
+  # 客户（排名/下钻）
+  # ---------------------------------------------------------------------------
+  - name: Person
+    description: "客户 (Person)"
+    table: index_name_rank_person
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+        description: "复合主键 kpi_name + organ_code + ranknum"
+      - name: kpi_name
+        column: kpi_name
+        type: string
+        nullable: false
+        description: "指标名称"
+      - name: organ_code
+        column: organ_code
+        type: string
+        nullable: false
+        description: "机构编码"
+      - name: ranknum
+        column: ranknum
+        type: string
+        nullable: false
+        description: "排名"
+      - name: name
+        column: party_name
+        type: string
+        nullable: true
+        description: "客户名"
+      - name: party_id
+        column: party_id
+        type: string
+        nullable: true
+        description: "客户号"
+      - name: balance
+        column: balance
+        type: string
+        nullable: true
+        description: "当前值"
+      - name: minus_data
+        column: minus_data
+        type: string
+        nullable: true
+        description: "同比变化值"
+      - name: start_date
+        column: start_date
+        type: string
+        nullable: true
+        description: "开始日期"
+      - name: end_date
+        column: end_date
+        type: string
+        nullable: true
+        description: "结束日期"
+      - name: customer_description
+        column: cust_desc
+        type: string
+        nullable: true
+        description: "客户特征"
+      - name: currency_type
+        column: curr_type
+        type: string
+        nullable: true
+        description: "币种"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        description: "所属机构"
+        join_on: "index_name_rank_person.organ_code = dam_par_organ.organ_code"
+
+  # ---------------------------------------------------------------------------
+  # 产品（排名/下钻）
+  # ---------------------------------------------------------------------------
+  - name: Product
+    description: "产品 (Product)"
+    table: index_name_rank_organ
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+        description: "复合主键 kpi_name + organ_code + ranknum"
+      - name: kpi_name
+        column: kpi_name
+        type: string
+        nullable: false
+        description: "指标名称"
+      - name: organ_code
+        column: organ_code
+        type: string
+        nullable: false
+        description: "机构编码"
+      - name: ranknum
+        column: ranknum
+        type: string
+        nullable: false
+        description: "排名"
+      - name: name
+        column: mpvsprod_name
+        type: string
+        nullable: true
+        description: "产品名"
+      - name: balance
+        column: balance
+        type: string
+        nullable: true
+        description: "当前值"
+      - name: minus_data
+        column: minus_data
+        type: string
+        nullable: true
+        description: "同比变化值"
+      - name: start_date
+        column: start_date
+        type: string
+        nullable: true
+        description: "开始日期"
+      - name: end_date
+        column: end_date
+        type: string
+        nullable: true
+        description: "结束日期"
+      - name: currency_type
+        column: curr_type
+        type: string
+        nullable: true
+        description: "币种"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        description: "所属机构"
+        join_on: "index_name_rank_organ.organ_code = dam_par_organ.organ_code"
+
+  # ---------------------------------------------------------------------------
+  # KPI 指标实体（均来自 das_kpi_fn_all_3，按条件/列区分）
+  # ---------------------------------------------------------------------------
+  - name: KpiOfDailyCompanyDepositByRMBAndForeign
+    description: "本外币公司存款日均余额；表 das_kpi_fn_all_3，curr_cd='994'，值列 INDEX7"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+        description: "复合主键 ORGAN_CODE + ORGAN_TYPE + CURR_CD + DATA_DATE"
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+        description: "机构编码"
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+        description: "机构类型"
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+        description: "币种"
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+        description: "数据日期"
+      - name: Value
+        column: INDEX7
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        description: "所属机构"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+      - target: KpiOfDailyCompanyDepositByRMB
+        type: one_to_one
+        description: "相关联 (RelatedTo)，同 ORGAN_CODE/ORGAN_TYPE/DATA_DATE"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+      - target: KpiOfDailyCompanyDepositByForeign
+        type: one_to_one
+        description: "相关联 (RelatedTo)"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+      - target: KpiOfDailyCompanyTimeDeposit
+        type: one_to_one
+        description: "相关联 (RelatedTo)"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+      - target: KpiOfDailyCompanyDemandDeposit
+        type: one_to_one
+        description: "相关联 (RelatedTo)"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+      - target: KpiOfCorporateWealthManagement
+        type: one_to_one
+        description: "相关联 (RelatedTo)"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+
+  - name: KpiOfDailyCompanyDepositByRMB
+    description: "人民币公司存款日均余额；das_kpi_fn_all_3，curr_cd='001'，值列 INDEX7"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX7
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfDailyCompanyDepositByForeign
+    description: "外币公司存款日均余额；das_kpi_fn_all_3，curr_cd='992'，值列 INDEX7"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX7
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfDailyCompanyTimeDeposit
+    description: "公司定期存款日均余额；das_kpi_fn_all_3，值列 INDEX141"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX141
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfDailyCompanyDemandDeposit
+    description: "公司活期存款日均余额；das_kpi_fn_all_3，值列 INDEX140"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX140
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfCorporateWealthManagement
+    description: "法人理财；das_kpi_fn_all_3，值列 INDEX22"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX22
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfDailyPersonalLoanByRMBAndForeign
+    description: "本外币个人贷款日均余额；das_kpi_fn_all_3，值列 INDEX4"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX4
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+      - target: KpiOfDailyPersonalHousingLoan
+        type: one_to_one
+        description: "相关联"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+      - target: KpiOfDailyPersonalConsumptionLoan
+        type: one_to_one
+        description: "相关联"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+      - target: KpiOfDailyPersonalBusinessLoan
+        type: one_to_one
+        description: "相关联"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+
+  - name: KpiOfDailyPersonalHousingLoan
+    description: "个人住房贷款日均余额；das_kpi_fn_all_3，值列 INDEX148"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX148
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfDailyPersonalConsumptionLoan
+    description: "个人消费贷款日均余额；das_kpi_fn_all_3，值列 INDEX149"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX149
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfDailyPersonalBusinessLoan
+    description: "个人经营性贷款日均余额；das_kpi_fn_all_3，值列 INDEX150"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX150
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfOperatingIncome
+    description: "营业收入；das_kpi_fn_all_3，值列 INDEX17"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX17
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+      - target: KpiOfNetFeeAndCommissionIncome
+        type: one_to_one
+        description: "相关联"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+      - target: KpiOfNetInterestIncome
+        type: one_to_one
+        description: "相关联"
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = das_kpi_fn_all_3.ORGAN_CODE AND das_kpi_fn_all_3.ORGAN_TYPE = das_kpi_fn_all_3.ORGAN_TYPE AND das_kpi_fn_all_3.DATA_DATE = das_kpi_fn_all_3.DATA_DATE"
+
+  - name: KpiOfNetFeeAndCommissionIncome
+    description: "手佣净收入；das_kpi_fn_all_3，值列 INDEX12"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX12
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfNetInterestIncome
+    description: "利息净收入；das_kpi_fn_all_3，值列 INDEX11"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX11
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfTotalDeposit
+    description: "各项存款；das_kpi_fn_all_3，值列 INDEX132"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX132
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
+
+  - name: KpiOfTotalLoan
+    description: "各项贷款；das_kpi_fn_all_3，值列 INDEX133"
+    table: das_kpi_fn_all_3
+    properties:
+      - name: id
+        type: string
+        primary_key: true
+        nullable: false
+      - name: ORGAN_CODE
+        column: ORGAN_CODE
+        type: string
+        nullable: false
+      - name: ORGAN_TYPE
+        column: ORGAN_TYPE
+        type: string
+        nullable: false
+      - name: CURR_CD
+        column: CURR_CD
+        type: string
+        nullable: false
+      - name: DATA_DATE
+        column: DATA_DATE
+        type: string
+        nullable: true
+      - name: Value
+        column: INDEX133
+        type: string
+        nullable: true
+        description: "指标值"
+    relationships:
+      - target: Organ
+        type: many_to_one
+        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
