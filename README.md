@@ -9,27 +9,30 @@
    │
    ▼
 ┌──────────────────────────────────────────────────────────────┐
-│                       公共 Agent 层                             │
+│                     LLM Agentic 层                             │
 │  LLM + 统一工具集（根据配置动态注册）                              │
-└──────────────┬─────────────────────────────┬─────────────────┘
-               │                             │
-     ┌─────────▼─────────┐         ┌────────▼──────────┐
-     │ unstructured/     │         │ structured/       │
-     │ 非结构化本体        │         │ 结构化本体         │
-     │                   │         │                   │
-     │ • query_ontology  │         │ • get_ontology_   │
-     │ • query_neo4j     │         │   schema          │
-     │ • query_es_*      │         │ • execute_sql     │
-     │                   │         │                   │
-     │ Neo4j + ES +      │         │ 直接调用 →         │
-     │ ontology.json    │         │ MySQL + YAML      │
-     └──────────────────┘         └───────────────────┘
+└──────────────────────────┬────────────────────────────────────┘
+                           │
+┌──────────────────────────▼──────────────────────────────────┐
+│                    统一语义层（Semantic）                        │
+│  ┌─────────────────────┐    ┌─────────────────────┐         │
+│  │ unstructured/       │    │ structured/         │         │
+│  │ 非结构化本体          │    │ 结构化本体           │         │
+│  │ • query_ontology    │    │ • get_ontology_     │         │
+│  │ • query_neo4j       │    │   schema            │         │
+│  │ • query_es_*        │    │ • execute_sql       │         │
+│  │ Neo4j + ES +        │    │ DataSource +        │         │
+│  │ ontology.json       │    │ QueryEngine + YAML  │         │
+│  └──────────┬──────────┘    └──────────┬──────────┘         │
+└─────────────┼──────────────────────────┼────────────────────┘
+              │                          │
+       Neo4j / ES 服务             MySQL 等结构化库
 ```
 
 ## 项目结构
 
 ```
-├── agent/                  # 公共 Agent 模块
+├── agent/                  # LLM Agentic 模块
 │   ├── agent.py           # 统一 Agent 创建与运行
 │   ├── llm.py             # LLM 工厂
 │   └── prompts.py         # 融合系统提示
@@ -48,6 +51,34 @@
 ├── uv.lock                # 依赖锁文件（uv sync 生成）
 └── requirements.txt       # pip 备用
 ```
+
+## 查询时数据源访问与实现
+
+LLM Agentic 层根据用户问题选择工具；工具调用后，**非结构化**与**结构化**两条链路在底层对数据源的访问方式不同，如下所述。
+
+### 非结构化本体（unstructured/）
+
+| 能力 | 底层数据源 | 访问与实现方式 |
+|------|------------|----------------|
+| **本体 schema** | 本地 JSON 文件 | `query_ontology` 通过 `settings.ontology_path` 读取 `ontology_example.json`，在进程内解析并返回节点类型、关系类型等；无远程调用。 |
+| **图数据查询** | Neo4j | `query_neo4j` / `query_neo4j_by_example` 使用官方 `neo4j` 驱动（`GraphDatabase.driver`），通过 `NEO4J_URI` 与认证建立连接；只读 Cypher 经 `session.run()` 执行，结果序列化为 JSON 返回。 |
+| **文档与原文** | Elasticsearch | `query_es_chunks`、`query_es_hyperedges`、`search_es_chunks_by_text` 使用官方 `elasticsearch` 客户端，通过 `ES_HOST`（及可选的 `ES_USER`/`ES_PASSWORD`）连接；对 `document_report`、`hyperedges` 等索引执行 `search` API（terms/match 等），只读 `_source` 指定字段并返回。 |
+
+整体上：**本体**来自本地 JSON，**图与文档**分别由 Neo4j 驱动和 ES 客户端直连对应服务，无经语义层或中间查询引擎，工具内一次调用即完成「请求 → 数据源 → 结果」闭环。
+
+### 结构化本体（structured/）
+
+| 能力 | 底层数据源 | 访问与实现方式 |
+|------|------------|----------------|
+| **本体 schema** | YAML 定义文件 | `get_ontology_schema` 不直接读文件；启动时由 `OntologyRegistry.load_from_files(ontology_definition_files)` 将 `definitions/*.yaml` 加载为内存中的 `OntologySchema`，工具仅返回 `registry.schema.to_llm_description()`，无运行时数据库访问。 |
+| **业务数据查询** | MySQL（或可扩展的 PostgreSQL 等） | 数据源由 `create_datasource(datasource_type, datasource_url)` 工厂创建（当前实现为 `MySQLDataSource`，基于 SQLAlchemy 连接池）。`execute_sql` 将用户/生成的 SQL 交给 `QueryEngine.execute(sql, params)`：先做只读校验（禁止 INSERT/UPDATE/DELETE 等），再调用 `datasource.execute(sql, params)`，返回 `QueryResult`（rows + column_names + row_count），序列化为 JSON 给 Agent。 |
+
+即：**本体**由 YAML 在启动时加载到语义层内存；**业务数据**经「DataSource 抽象 → 具体实现（如 MySQL）→ QueryEngine 校验 → 执行」访问，所有写操作在 QueryEngine 层被拒绝，保证只读。
+
+### 小结
+
+- **非结构化**：本地 JSON + Neo4j 驱动 + ES 客户端，工具直连各数据源，无中间语义层。
+- **结构化**：YAML 本体进内存语义层（OntologyRegistry），业务数据经 DataSource + QueryEngine 统一只读访问（当前为 MySQL）；扩展新数据库类型只需实现 `DataSource` 并在工厂中注册。
 
 ## 快速开始
 
