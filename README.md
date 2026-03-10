@@ -21,7 +21,7 @@
      │ • query_neo4j     │         │   schema          │
      │ • query_es_*      │         │ • execute_sql     │
      │                   │         │                   │
-     │ Neo4j + ES +      │         │ 语义层 FastAPI →   │
+     │ Neo4j + ES +      │         │ 直接调用 →         │
      │ ontology.json    │         │ MySQL + YAML      │
      └──────────────────┘         └───────────────────┘
 ```
@@ -37,7 +37,7 @@
 │   ├── tools.py           # Neo4j、ES、JSON 本体工具
 │   └── ontology_example.json
 ├── structured/            # 结构化本体
-│   ├── semantic/          # 语义层 (FastAPI)
+│   ├── semantic/          # 本体注册 + QueryEngine
 │   ├── data/              # MySQL 数据源
 │   ├── definitions/       # YAML 本体
 │   └── tools.py           # get_ontology_schema, execute_sql
@@ -78,11 +78,11 @@ cp .env.example .env
 
 ### 3. 使用方式
 
-**单次提问（需先启动语义层，或使用 --standalone）：**
+**单次提问：**
 
 ```bash
 uv run python main.py ask "知识图谱中有哪些类型的实体和关系？"
-python main.py ask --standalone "来自上海的客户共有几位？"
+python main.py ask "来自上海的客户共有几位？"
 python main.py ask "每个品类的商品平均价格是多少？" --stream
 ```
 
@@ -90,13 +90,6 @@ python main.py ask "每个品类的商品平均价格是多少？" --stream
 
 ```bash
 python main.py interactive
-```
-
-**启动语义层 API（结构化本体）：**
-
-```bash
-python main.py serve
-# 访问 http://localhost:8000/docs 查看 API 文档
 ```
 
 **校验 YAML 本体：**

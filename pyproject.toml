@@ -13,10 +13,7 @@ dependencies = [
     # Unstructured (Neo4j + Elasticsearch)
     "elasticsearch>=8.0.0",
     "neo4j>=5.0.0",
-    # Structured (Semantic Layer + MySQL)
-    "fastapi>=0.115.0",
-    "uvicorn[standard]>=0.32.0",
-    "httpx>=0.27.0",
+    # Structured (MySQL + direct in-process)
     "sqlalchemy>=2.0.0",
     "pymysql>=1.1.0",
     "cryptography>=43.0.0",

@@ -41,12 +41,15 @@ def _wrap_tool_with_logging(t: BaseTool) -> BaseTool:
             logger.error("Tool call error | name=%s | error=%s", t.name, e, exc_info=True)
             raise
 
-    return StructuredTool.from_function(
+    wrapped = StructuredTool.from_function(
         func=_logged_func,
         name=t.name,
         description=t.description,
         args_schema=t.args_schema,
     )
+    if getattr(t, "_is_generated", False):
+        wrapped._is_generated = True
+    return wrapped
 
 
 def _collect_tools() -> List[BaseTool]:
@@ -58,14 +61,13 @@ def _collect_tools() -> List[BaseTool]:
         from unstructured.tools import UNSTRUCTURED_TOOLS
         tools.extend(UNSTRUCTURED_TOOLS)
 
-    if settings.enable_structured and settings.semantic_layer_url:
+    if settings.enable_structured:
         from structured.tools import build_structured_tools
-        tools.extend(build_structured_tools(base_url=settings.semantic_layer_url))
+        tools.extend(build_structured_tools())
 
     if not tools:
         raise RuntimeError(
-            "No tools available. Configure ENABLE_UNSTRUCTURED and/or ENABLE_STRUCTURED "
-            "with SEMANTIC_LAYER_URL for structured ontology."
+            "No tools available. Configure ENABLE_UNSTRUCTURED and/or ENABLE_STRUCTURED."
         )
     return [_wrap_tool_with_logging(t) for t in tools]
 
@@ -82,7 +84,7 @@ def create_unified_agent(tools: Optional[List[BaseTool]] = None):
     agent = create_react_agent(
         llm,
         tools=tools,
-        prompt=get_system_message(),
+        prompt=get_system_message(tools=tools),
     )
     return agent
 

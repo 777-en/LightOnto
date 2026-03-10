@@ -40,11 +40,7 @@ class Settings(BaseSettings):
     es_index_documents: str = Field(default="document_report", description="ES index for document chunks")
     es_index_hyperedges: str = Field(default="hyperedges", description="ES index for chunk-uuid mapping")
 
-    # Structured (MySQL + semantic layer + YAML ontology)
-    semantic_layer_url: str = Field(
-        default="http://localhost:8000",
-        description="URL of the semantic layer API (for structured ontology)",
-    )
+    # Structured (MySQL + YAML ontology, direct in-process)
     datasource_type: Literal["mysql", "postgresql"] = Field(default="mysql")
     datasource_url: str = Field(
         default="mysql+pymysql://root:password@127.0.0.1:3306/demo",
@@ -54,15 +50,17 @@ class Settings(BaseSettings):
         default="structured/definitions/example.yaml",
         description="Comma-separated paths to YAML ontology definition files",
     )
+    generated_tools_path: str = Field(
+        default="structured/generated_tools",
+        description="Directory for persisting LLM-generated Python tools",
+    )
 
     # Feature flags
     enable_unstructured: bool = Field(default=True, description="Enable unstructured (Neo4j/ES) tools")
-    enable_structured: bool = Field(default=True, description="Enable structured (semantic layer) tools")
+    enable_structured: bool = Field(default=True, description="Enable structured (MySQL) tools")
 
     # Application
     app_debug: bool = False
-    app_host: str = "0.0.0.0"
-    app_port: int = 8000
 
     @field_validator("ontology_definitions_path")
     @classmethod

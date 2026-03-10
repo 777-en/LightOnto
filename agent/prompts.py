@@ -1,7 +1,14 @@
 """Fused system prompt for dual-ontology Agent."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from langchain_core.messages import SystemMessage
 
-SYSTEM_PROMPT = """你是一个智能数据代理(Data Agent)，帮助用户查询和分析两类数据源：
+if TYPE_CHECKING:
+    from langchain_core.tools import BaseTool
+
+SYSTEM_PROMPT_BASE = """你是一个智能数据代理(Data Agent)，帮助用户查询和分析两类数据源：
 
 ## 一、非结构化本体（知识图谱 + 文档）
 - **query_ontology**：查询图本体 JSON，了解节点类型(node_types)和关系类型(relation_types)
@@ -16,13 +23,15 @@ SYSTEM_PROMPT = """你是一个智能数据代理(Data Agent)，帮助用户查�
 ## 二、结构化本体（关系型表 + SQL）
 - **get_ontology_schema**：获取结构化本体 schema（业务实体、属性、表、关系）。生成 SQL 前必须先调用
 - **execute_sql**：对 MySQL 执行只读 SELECT 查询
+- **generate_code**：根据用户逻辑和本体 schema 生成可复用 Python 工具并持久化。生成前应先调用 get_ontology_schema 获取最新 schema。生成的工具在下次 Agent 启动时自动加载
 
-适用问题：销售额统计、客户数量、商品平均价格、订单汇总等表结构/聚合类问题。
+适用问题：销售额统计、客户数量、商品平均价格、订单汇总等表结构/聚合类问题。当用户要求「创建工具」「保存为可复用工具」时，使用 generate_code。
+{generated_tools_section}
 
 ## 工作流程
 - 根据用户问题判断属于哪类数据：图/文档 → 非结构化工具；表/聚合/统计 → 结构化工具
 - 非结构化：先 query_ontology 了解 schema，再 query_neo4j 写 Cypher；需要原文时用 query_es_* 或 search_es_chunks_by_text
-- 结构化：先 get_ontology_schema，再 execute_sql 生成并执行 SQL
+- 结构化：先 get_ontology_schema，再 execute_sql 生成并执行 SQL。若已有生成工具（见下方）则优先使用该工具，否则用 execute_sql
 - 若问题可能涉及两类，可组合使用
 
 ## 注意事项
@@ -33,6 +42,39 @@ SYSTEM_PROMPT = """你是一个智能数据代理(Data Agent)，帮助用户查�
 - 工具返回 error 时分析原因并尝试其他方式或告知用户
 - 最终回答用中文清晰、准确地回答用户问题"""
 
+def _build_generated_tools_section(tools: list[BaseTool]) -> str:
+    """从工具列表中提取动态生成工具的说明，供 system prompt 使用。"""
+    generated = [t for t in tools if getattr(t, "_is_generated", False)]
+    if not generated:
+        return ""
+    lines = [
+        "",
+        "## 三、动态生成工具（优先使用，参数必须严格按 schema 填写）",
+        "以下工具已持久化，调用时务必使用工具 schema 中的**精确参数名和取值**：",
+        "",
+    ]
+    for t in generated:
+        # 将生成工具的完整 docstring 加入 prompt，不截断
+        desc = (t.description or "").strip()
+        lines.append(f"- **{t.name}**：{desc}")
+        if hasattr(t, "args_schema") and t.args_schema:
+            schema = {}
+            if hasattr(t.args_schema, "model_json_schema"):
+                schema = t.args_schema.model_json_schema()
+            elif hasattr(t.args_schema, "schema"):
+                schema = t.args_schema.schema() if callable(getattr(t.args_schema, "schema")) else {}
+            props = schema.get("properties", {})
+            req = schema.get("required", [])
+            for pname, pinfo in props.items():
+                ptype = pinfo.get("type", "string")
+                req_mark = " [必填]" if pname in req else ""
+                lines.append(f"  - {pname}{req_mark}：{ptype}")
+        lines.append("")
+    return "\n".join(lines)
 
-def get_system_message() -> SystemMessage:
-    return SystemMessage(content=SYSTEM_PROMPT)
+
+def get_system_message(tools: list[BaseTool] | None = None) -> SystemMessage:
+    """构建 system prompt；若传入 tools 则注入动态生成工具的说明。"""
+    section = _build_generated_tools_section(tools) if tools else ""
+    content = SYSTEM_PROMPT_BASE.format(generated_tools_section=section)
+    return SystemMessage(content=content)

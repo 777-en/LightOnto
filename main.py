@@ -2,10 +2,8 @@
 """Dual-Ontology Agent — 统一 CLI 入口。
 
 用法:
-  python main.py serve                    # 启动语义层 API
-  python main.py ask "你的问题"             # 单次提问（需先启动 serve）
-  python main.py ask --standalone "问题"    # 单进程模式（无需单独 serve）
-  python main.py ask -q "问题" --stream     # 流式输出
+  python main.py ask "你的问题"             # 单次提问
+  python main.py ask "问题" --stream        # 流式输出
   python main.py interactive               # 交互模式
   python main.py validate                  # 校验 YAML 本体
 """
@@ -13,10 +11,6 @@ from __future__ import annotations
 
 import logging
 import sys
-import threading
-import time
-
-import uvicorn
 
 from config.settings import get_settings
 
@@ -47,7 +41,7 @@ def _setup_logging(debug: bool = False) -> None:
         )
     else:
         logging.basicConfig(level=level, format="%(levelname)s: %(message)s")
-    for noisy in ("httpx", "httpcore", "uvicorn.access"):
+    for noisy in ("httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
@@ -57,56 +51,15 @@ def _setup_logging(debug: bool = False) -> None:
 
 
 @app.command() if HAS_TYPER else None
-def serve(
-    host: str = typer.Option(None, help="Host to bind") if HAS_TYPER else "0.0.0.0",
-    port: int = typer.Option(None, help="Port to bind") if HAS_TYPER else 8000,
-    debug: bool = typer.Option(False, "--debug", help="Enable debug logging") if HAS_TYPER else False,
-) -> None:
-    """Start the Semantic Layer API server (for structured ontology)."""
-    _setup_logging(debug)
-    settings = get_settings()
-    _host = host or settings.app_host if HAS_TYPER else settings.app_host
-    _port = port or settings.app_port if HAS_TYPER else settings.app_port
-
-    if HAS_TYPER:
-        console.print(
-            Panel(
-                f"[bold green]Semantic Layer API[/bold green]\n"
-                f" URL: http://{_host}:{_port}\n"
-                f" Docs: http://{_host}:{_port}/docs\n"
-                f" Ontology: {settings.ontology_definitions_path}",
-                title="Starting Server",
-            )
-        )
-    else:
-        print(f"Starting Semantic Layer API at http://{_host}:{_port}")
-        print(f"Docs: http://{_host}:{_port}/docs")
-
-    uvicorn.run(
-        "structured.semantic.api:app",
-        host=_host,
-        port=_port,
-        reload=debug,
-        log_level="debug" if debug else "info",
-    )
-
-
-@app.command() if HAS_TYPER else None
 def ask(
     question: str = typer.Argument(..., help="Natural language question") if HAS_TYPER else "",
-    standalone: bool = typer.Option(False, "--standalone", help="Run without separate API server") if HAS_TYPER else False,
-    semantic_url: str = typer.Option("http://localhost:8000", "--semantic-url", help="Semantic layer URL") if HAS_TYPER else "http://localhost:8000",
     stream: bool = typer.Option(False, "--stream", help="Stream output") if HAS_TYPER else False,
     debug: bool = typer.Option(False, "--debug", help="Enable debug logging") if HAS_TYPER else False,
 ) -> None:
     """Ask a question and receive an AI-generated answer."""
     _setup_logging(debug)
     settings = get_settings()
-
-    if standalone:
-        _run_standalone(question, settings, stream)
-    else:
-        _run_remote(question, semantic_url, settings, stream)
+    _answer_question(question, settings, stream)
 
 
 @app.command() if HAS_TYPER else None
@@ -155,38 +108,8 @@ def validate(
 # ---------------------------------------------------------------------------
 
 
-def _run_standalone(question: str, settings, stream: bool) -> None:
-    """Run agent in-process with semantic layer started in background thread."""
-    import os
-    os.environ.setdefault("ENABLE_STRUCTURED", "true")
-    from structured.semantic.api import app as semantic_app
-
-    local_port = 18765
-    server_config = uvicorn.Config(semantic_app, host="127.0.0.1", port=local_port, log_level="error")
-    server = uvicorn.Server(server_config)
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    time.sleep(1.5)
-
-    try:
-        _answer_question(question, f"http://127.0.0.1:{local_port}", settings, stream)
-    finally:
-        server.should_exit = True
-
-
-def _run_remote(question: str, semantic_url: str, settings, stream: bool) -> None:
-    _answer_question(question, semantic_url, settings, stream)
-
-
-def _answer_question(question: str, semantic_url: str, settings, stream: bool) -> None:
+def _answer_question(question: str, settings, stream: bool) -> None:
     """Run agent and print answer."""
-    import os
-    os.environ["SEMANTIC_LAYER_URL"] = semantic_url
-
-    from config.settings import get_settings
-    get_settings.cache_clear()
-    settings = get_settings()
-
     from agent import create_unified_agent, run_agent
 
     if HAS_TYPER:
@@ -230,18 +153,11 @@ def _main_argparse():
 
     p_ask = sub.add_parser("ask", help="Ask a question")
     p_ask.add_argument("question", nargs="?", default="", help="Question to ask")
-    p_ask.add_argument("--standalone", action="store_true", help="Run without separate server")
-    p_ask.add_argument("--semantic-url", default="http://localhost:8000", help="Semantic layer URL")
     p_ask.add_argument("--stream", action="store_true", help="Stream output")
     p_ask.add_argument("--debug", action="store_true")
 
     p_interactive = sub.add_parser("interactive", help="Interactive REPL")
     p_interactive.add_argument("--debug", action="store_true")
-
-    p_serve = sub.add_parser("serve", help="Start semantic layer API")
-    p_serve.add_argument("--host", default="0.0.0.0")
-    p_serve.add_argument("--port", type=int, default=8000)
-    p_serve.add_argument("--debug", action="store_true")
 
     p_validate = sub.add_parser("validate", help="Validate YAML ontology")
     p_validate.add_argument("--debug", action="store_true")
@@ -249,20 +165,17 @@ def _main_argparse():
     args = parser.parse_args()
 
     if args.cmd == "ask":
-        ask(args.question or "有哪些类型的实体和关系？", args.standalone, args.semantic_url, args.stream, args.debug)
+        ask(args.question or "有哪些类型的实体和关系？", args.stream, args.debug)
     elif args.cmd == "interactive":
         interactive(args.debug)
-    elif args.cmd == "serve":
-        serve(args.host, args.port, args.debug)
     elif args.cmd == "validate":
         validate(args.debug)
     else:
         parser.print_help()
         print("\n示例:")
         print('  python main.py ask "知识图谱中有哪些类型的实体和关系？"')
-        print('  python main.py ask --standalone "来自上海的客户共有几位？"')
+        print('  python main.py ask "来自上海的客户共有几位？"')
         print("  python main.py interactive")
-        print("  python main.py serve")
         print("  python main.py validate")
 
 
