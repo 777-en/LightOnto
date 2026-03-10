@@ -7,7 +7,8 @@ langchain-anthropic>=0.2.0
 langgraph>=0.2.0
 
 # Unstructured (Neo4j + Elasticsearch)
-elasticsearch>=8.0.0
+# 服务端为 ES 7/8 时需用 8.x 客户端；9.x 客户端只兼容 ES 9
+elasticsearch>=8.0.0,<9.0.0
 neo4j>=5.0.0
 
 # Structured (MySQL + direct in-process)
