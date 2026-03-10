@@ -16,7 +16,7 @@ from .prompts import get_system_message
 logger = logging.getLogger(__name__)
 
 # 日志结果预览最大长度
-_TOOL_RESULT_PREVIEW_LEN = 500
+_TOOL_RESULT_PREVIEW_LEN = 100000
 
 
 def _wrap_tool_with_logging(t: BaseTool) -> BaseTool:
