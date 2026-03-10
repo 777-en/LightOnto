@@ -1,4 +1,4 @@
-"""Unified Agent for dual-ontology (structured + unstructured)."""
+"""Unified Agent for structured + unstructured data sources."""
 from __future__ import annotations
 
 import logging
@@ -109,7 +109,7 @@ def run_agent_interactive(agent=None):
         agent = create_unified_agent()
 
     print("=" * 60)
-    print("双本体智能 Data Agent")
+    print("Enterprise Semantic LLM Agent")
     print("可查询：非结构化(Neo4j+ES+图本体) / 结构化(MySQL+语义层)")
     print("输入 'quit' 或 'exit' 退出")
     print("=" * 60)

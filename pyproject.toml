@@ -1,7 +1,7 @@
 [project]
-name = "dual-ontology-agent"
+name = "enterprise-semantic-llm-agent"
 version = "0.1.0"
-description = "双本体智能 Data Agent — 非结构化(Neo4j+ES) + 结构化(MySQL+语义层)"
+description = "Enterprise Semantic LLM Agent — 非结构化(Neo4j+ES) + 结构化(MySQL+语义层)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

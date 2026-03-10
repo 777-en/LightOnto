@@ -1,4 +1,4 @@
-"""Fused system prompt for dual-ontology Agent."""
+"""Fused system prompt for unified Data Agent."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

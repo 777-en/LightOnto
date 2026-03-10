@@ -28,7 +28,7 @@ try:
 except ImportError:
     HAS_TYPER = False
 
-app = typer.Typer(name="dual-ontology-agent", help="双本体智能 Data Agent CLI", add_completion=False) if HAS_TYPER else None
+app = typer.Typer(name="enterprise-semantic-llm-agent", help="Enterprise Semantic LLM Agent CLI", add_completion=False) if HAS_TYPER else None
 console = Console() if HAS_TYPER else None
 
 
@@ -189,7 +189,7 @@ def _answer_question(question: str, settings, stream: bool) -> None:
 def _main_argparse():
     """Fallback CLI using argparse."""
     import argparse
-    parser = argparse.ArgumentParser(description="双本体智能 Data Agent")
+    parser = argparse.ArgumentParser(description="Enterprise Semantic LLM Agent")
     sub = parser.add_subparsers(dest="cmd", help="Commands")
 
     p_ask = sub.add_parser("ask", help="Ask a question")

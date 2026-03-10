@@ -1,4 +1,4 @@
-"""Unified Agent for dual-ontology (structured + unstructured)."""
+"""Unified Agent for structured + unstructured data sources."""
 
 from .agent import (
     create_unified_agent,
