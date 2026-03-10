@@ -36,7 +36,10 @@ class Settings(BaseSettings):
     neo4j_uri: str = Field(default="bolt://localhost:7687", description="Neo4j connection URI")
     neo4j_user: str = Field(default="neo4j", description="Neo4j username")
     neo4j_password: str = Field(default="", description="Neo4j password")
-    es_host: str = Field(default="http://localhost:9200", description="Elasticsearch host")
+    es_host: str = Field(default="https://localhost:9200", description="Elasticsearch host")
+    es_user: str = Field(default="", description="Elasticsearch username (required for ES 8.x with security)")
+    es_password: str = Field(default="", description="Elasticsearch password")
+    es_verify_certs: bool = Field(default=True, description="Verify SSL certs; set False for self-signed (e.g. local ES)")
     es_index_documents: str = Field(default="document_report", description="ES index for document chunks")
     es_index_hyperedges: str = Field(default="hyperedges", description="ES index for chunk-uuid mapping")
 

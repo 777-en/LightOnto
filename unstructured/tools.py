@@ -161,11 +161,14 @@ def query_neo4j_by_example(
 # --- Elasticsearch Tools ---
 
 def _get_es_client():
-    """Create Elasticsearch client."""
+    """Create Elasticsearch client (supports ES 8.x with basic_auth)."""
     from elasticsearch import Elasticsearch
 
     settings = get_settings()
-    return Elasticsearch(settings.es_host)
+    kwargs: dict = {"verify_certs": settings.es_verify_certs}
+    if settings.es_user and settings.es_password:
+        kwargs["basic_auth"] = (settings.es_user, settings.es_password)
+    return Elasticsearch(settings.es_host, **kwargs)
 
 
 @tool
