@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import logging
 import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from config.settings import get_settings
 
@@ -31,16 +33,45 @@ console = Console() if HAS_TYPER else None
 
 
 def _setup_logging(debug: bool = False) -> None:
+    """配置日志：同时输出到控制台和（可选）落盘文件。"""
     level = logging.DEBUG if debug else logging.INFO
+    root = logging.getLogger()
+    root.handlers.clear()
+    root.setLevel(level)
+
+    # 控制台：Rich 或普通
+    console_fmt = "%(message)s" if HAS_TYPER else "%(levelname)s: %(message)s"
     if HAS_TYPER:
-        logging.basicConfig(
-            level=level,
-            format="%(message)s",
-            datefmt="[%X]",
-            handlers=[RichHandler(console=console, rich_tracebacks=True)],
-        )
+        console_handler = RichHandler(console=console, rich_tracebacks=True)
+        console_handler.setFormatter(logging.Formatter(console_fmt, datefmt="[%X]"))
     else:
-        logging.basicConfig(level=level, format="%(levelname)s: %(message)s")
+        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler.setFormatter(logging.Formatter(console_fmt))
+    root.addHandler(console_handler)
+
+    # 落盘：可配置路径与轮转
+    settings = get_settings()
+    if getattr(settings, "log_to_file", True) and getattr(settings, "log_file", None):
+        log_path = settings.log_file
+        try:
+            log_path_obj = Path(log_path)
+            log_path_obj.parent.mkdir(parents=True, exist_ok=True)
+            file_handler = RotatingFileHandler(
+                log_path,
+                maxBytes=getattr(settings, "log_file_max_bytes", 10 * 1024 * 1024),
+                backupCount=getattr(settings, "log_file_backup_count", 5),
+                encoding="utf-8",
+            )
+            file_fmt = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
+            file_handler.setFormatter(logging.Formatter(file_fmt, datefmt="%Y-%m-%d %H:%M:%S"))
+            file_handler.setLevel(level)
+            root.addHandler(file_handler)
+        except OSError as e:
+            if root.handlers:
+                root.handlers[0].handle(
+                    root.makeRecord(root.name, logging.WARNING, __file__, 0, f"日志落盘失败: {e}", (), None)
+                )
+
     for noisy in ("httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
@@ -109,8 +140,11 @@ def validate(
 
 
 def _answer_question(question: str, settings, stream: bool) -> None:
-    """Run agent and print answer."""
+    """Run agent and print answer，同时写入日志。"""
     from agent import create_unified_agent, run_agent
+
+    log = logging.getLogger("agent.result")
+    log.info("Question: %s", question)
 
     if HAS_TYPER:
         console.print(Panel(f"[bold]{question}[/bold]", title="Question"))
@@ -119,14 +153,20 @@ def _answer_question(question: str, settings, stream: bool) -> None:
     result = run_agent(question, agent=agent, stream=stream)
 
     if stream:
+        answer_chunks = []
         for event in result:
             msgs = event.get("messages", [])
             for m in msgs:
                 if hasattr(m, "content") and m.content:
                     tc = getattr(m, "tool_calls", None) or []
                     if not tc:
-                        print(m.content, end="", flush=True)
+                        chunk = str(m.content)
+                        answer_chunks.append(chunk)
+                        print(chunk, end="", flush=True)
         print()
+        answer = "".join(answer_chunks)
+        if answer.strip():
+            log.info("Answer:\n%s", answer)
     else:
         messages = result.get("messages", [])
         for msg in reversed(messages):
@@ -137,6 +177,7 @@ def _answer_question(question: str, settings, stream: bool) -> None:
                         console.print(Panel(Markdown(answer), title="Answer", border_style="green"))
                     else:
                         print("回答:", answer)
+                    log.info("Answer:\n%s", answer)
                     break
 
 

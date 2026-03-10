@@ -65,6 +65,18 @@ class Settings(BaseSettings):
     # Application
     app_debug: bool = False
 
+    # Logging：控制台 + 落盘
+    log_to_file: bool = Field(default=True, description="是否将日志写入文件")
+    log_file: str = Field(
+        default="logs/agent.log",
+        description="日志文件路径（相对或绝对）",
+    )
+    log_file_max_bytes: int = Field(
+        default=10 * 1024 * 1024,
+        description="单个日志文件最大字节数（默认 10MB），超出则轮转",
+    )
+    log_file_backup_count: int = Field(default=5, ge=0, description="保留的轮转日志文件个数")
+
     @field_validator("ontology_definitions_path")
     @classmethod
     def validate_definitions_path(cls, v: str) -> str:
