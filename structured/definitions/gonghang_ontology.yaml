@@ -100,10 +100,6 @@ entities:
         type: one_to_many
         description: "持有-利息净收入 (Hold)"
         join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
-      - target: KpiOfTotalDeposit
-        type: one_to_many
-        description: "持有-各项存款 (Hold)"
-        join_on: "dam_par_organ.organ_code = das_kpi_fn_all_3.ORGAN_CODE"
       - target: KpiOfTotalLoan
         type: one_to_many
         description: "持有-各项贷款 (Hold)"
@@ -325,7 +321,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
-        description: "数据日期"
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX7
         type: string
@@ -381,6 +377,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX7
         type: string
@@ -415,6 +412,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX7
         type: string
@@ -449,6 +447,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX141
         type: string
@@ -483,6 +482,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX140
         type: string
@@ -517,6 +517,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX22
         type: string
@@ -551,6 +552,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX4
         type: string
@@ -597,6 +599,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX148
         type: string
@@ -631,6 +634,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX149
         type: string
@@ -665,6 +669,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX150
         type: string
@@ -699,6 +704,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX17
         type: string
@@ -741,6 +747,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX12
         type: string
@@ -775,42 +782,9 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX11
-        type: string
-        nullable: true
-        description: "指标值"
-    relationships:
-      - target: Organ
-        type: many_to_one
-        join_on: "das_kpi_fn_all_3.ORGAN_CODE = dam_par_organ.organ_code"
-
-  - name: KpiOfTotalDeposit
-    description: "各项存款；das_kpi_fn_all_3，值列 INDEX132"
-    table: das_kpi_fn_all_3
-    properties:
-      - name: id
-        type: string
-        primary_key: true
-        nullable: false
-      - name: ORGAN_CODE
-        column: ORGAN_CODE
-        type: string
-        nullable: false
-      - name: ORGAN_TYPE
-        column: ORGAN_TYPE
-        type: string
-        nullable: false
-      - name: CURR_CD
-        column: CURR_CD
-        type: string
-        nullable: false
-      - name: DATA_DATE
-        column: DATA_DATE
-        type: string
-        nullable: true
-      - name: Value
-        column: INDEX132
         type: string
         nullable: true
         description: "指标值"
@@ -843,6 +817,7 @@ entities:
         column: DATA_DATE
         type: string
         nullable: true
+        description: "数据日期，格式为YYYYMMDD"
       - name: Value
         column: INDEX133
         type: string

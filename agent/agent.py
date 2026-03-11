@@ -104,10 +104,11 @@ def run_agent(
 
 
 def run_agent_interactive(agent=None):
-    """Run the agent in interactive REPL mode."""
-    if agent is None:
-        agent = create_unified_agent()
+    """Run the agent in interactive REPL mode.
 
+    每轮问题前重新创建 agent，以加载 generate_code 新生成的工具，
+    使上一轮生成的工具在下一轮即可使用。
+    """
     print("=" * 60)
     print("Enterprise Semantic LLM Agent")
     print("可查询：非结构化(Neo4j+ES+图本体) / 结构化(MySQL+语义层)")
@@ -127,6 +128,8 @@ def run_agent_interactive(agent=None):
             print("再见!")
             break
 
+        # 每轮前重新创建 agent，动态加载新生成的工具（含上一轮 generate_code 成功的）
+        agent = create_unified_agent()
         print("\n[Agent 思考中...]\n")
         result = run_agent(question, agent=agent, stream=False)
         messages = result.get("messages", [])

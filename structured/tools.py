@@ -26,6 +26,11 @@ _FORBIDDEN_PATTERN = re.compile(
     r"\b(eval|exec|compile|__import__)\s*\(",
     re.IGNORECASE,
 )
+# QueryResult 不能直接索引，必须用 .rows；禁止 result[0] 等用法
+_QUERYRESULT_INDEX_PATTERN = re.compile(
+    r"\b(result|query_result|res|execute_result)\s*\[\s*\d+\s*\]",
+    re.IGNORECASE,
+)
 
 # 生成代码必须包含的导入（用于校验）
 _REQUIRED_IMPORTS = [
@@ -45,7 +50,7 @@ _CODE_GENERATION_PROMPT = """你是一个 Python 代码生成助手。根据以�
 {retry_hint}
 
 ## 要求
-1. 生成一个 Python 模块，必须定义函数 `run`，签名为 `def run(...) -> str`，参数根据业务逻辑确定（如 organ_name: str）。
+1. 生成一个 Python 模块，必须定义函数 `run`，签名为 `def run(...) -> str`，参数根据业务逻辑确定（如 organ_code: str）。
 2. 在 run 的 docstring 中，对每个参数务必写明：参数名、类型、以及**所有可取值**（若有枚举/映射时）。例如 kpi_type 必须列出全部有效值如 KpiOfDailyCompanyDepositByRMBAndForeign，不可用中文描述；organ_code 需注明是机构编码（非机构名称）。
 3. 在 run 函数内使用以下导入（必须与下列完全一致）：
    - from config.settings import get_settings
@@ -53,12 +58,29 @@ _CODE_GENERATION_PROMPT = """你是一个 Python 代码生成助手。根据以�
    - from structured.semantic.ontology.registry import get_default_registry
    - from structured.semantic.query_engine import QueryEngine
    - 数据源创建必须使用: settings = get_settings(); datasource = create_datasource(settings.datasource_type, settings.datasource_url)
+   - 查询引擎必须使用:
+    registry = get_default_registry()
+    registry.load_from_files(settings.ontology_definition_files)
+    datasource.connect()
+    query_engine = QueryEngine(datasource=datasource, registry=registry)
    - QueryEngine 执行必须使用: query_engine.execute(sql, params) 且 params 为 dict（如 {{"key": value}}），不要用列表传参。
-4. 根据 schema 中的表名、列名、关系编写 SQL，通过 QueryEngine 执行。
-5. 只生成 SELECT 查询，禁止 INSERT/UPDATE/DELETE。
-6. 返回 JSON 字符串（使用 json.dumps，ensure_ascii=False, default=str）。
-7. 模块顶部 docstring 简明描述工具用途和关键参数约束；run 的 docstring 详细列出参数及取值。
-8. 只输出 Python 代码，不要输出 markdown 代码块标记或解释文字。
+4. **QueryResult 用法（必须严格遵守）**：
+   - query_engine.execute(sql, params) 返回 QueryResult 对象，不是 list。
+   - 取行数据必须用 result.rows，取第一行用 result.rows[0]，每行是 dict 可用列名访问如 row["organ_name"]。
+   - 严禁对 execute 返回值使用 result[0]、result[1] 等索引，QueryResult 不支持 __getitem__。
+   - 判空必须用 if not result.rows 或 if result.row_count == 0，严禁 if not result。
+   - 示例：result = query_engine.execute(sql, params); rows = result.rows; row = rows[0] if rows else None
+5. 根据 schema 中的表名、列名、关系编写 SQL，通过 QueryEngine 执行。
+6. 只生成 SELECT 查询，禁止 INSERT/UPDATE/DELETE。
+7. 返回 JSON 字符串（使用 json.dumps，ensure_ascii=False, default=str）。
+8. 模块顶部 docstring 简明描述工具用途和关键参数约束；run 的 docstring 详细列出参数及取值。
+9. 只输出 Python 代码，不要输出 markdown 代码块标记或解释文字。
+10. **最小化原则（必须严格遵守）**：
+   - 只实现用户明确要求的计算/查询，不做任何用户未提及的额外操作。
+   - 禁止添加：机构信息查询、KPI 描述查询、同业对比分析、结构分析、趋势摘要等用户未要求的逻辑。
+   - 禁止假设：不使用 schema 中未定义的代理指标或映射；若 schema 无明确对应，只做用户描述的核心计算。
+   - SQL 数量最小化：能用 1～2 条 SQL 完成的，不要拆成多条；避免为「辅助信息」单独查库。
+   - 返回 JSON 尽量扁平，只包含用户要求的核心指标；不要嵌套 structure_analysis、comparative_analysis 等分析结构。
 """
 
 # 重试时附加上轮错误与失败代码的最大长度（避免 prompt 过长）
@@ -73,8 +95,14 @@ _RETRY_HINT = """
 {error}
 ```
 
+### 常见修正要点
+- 若涉及 result[0]：必须改为 result.rows[0]，QueryEngine.execute 返回 QueryResult，用 .rows 取行。
+- 若涉及 if not result：必须改为 if not result.rows 或 if result.row_count == 0。
+- 若涉及 params 传参：必须用 dict 如 {{"key": value}}，不要用列表。
+- 若涉及 ImportError/AttributeError：检查 create_datasource、QueryEngine 的用法是否与 prompt 要求一致。
+
 ### 上一轮生成的代码（供对照修正）
-请根据上述错误修改下方代码中的问题（如 API 用法、参数类型、导入方式等），然后重新输出完整修正后的代码。
+请根据上述错误修改下方代码中的问题，然后重新输出完整修正后的代码。
 ```python
 {failed_code}
 ```
@@ -90,6 +118,12 @@ def _validate_generated_code(code: str) -> None:
 
     if _FORBIDDEN_PATTERN.search(code):
         raise ValueError("Generated code contains forbidden constructs (eval/exec/compile/__import__)")
+
+    if _QUERYRESULT_INDEX_PATTERN.search(code):
+        raise ValueError(
+            "Generated code must use result.rows[0] to access rows, not result[0]. "
+            "QueryEngine.execute() returns QueryResult which has .rows attribute."
+        )
 
     has_run = False
     imports_found: set[tuple[str, str]] = set()
@@ -147,7 +181,10 @@ def _default_params_for_run(run_func: Any) -> dict[str, Any]:
             continue
         hint = hints.get(name)
         hint_str = str(hint) if hint else ""
-        if hint is None or "None" in hint_str:
+        # 参数名含 date 或类型含 date 时用有效日期，便于走到 SQL 执行路径
+        if "date" in name.lower() or "date" in hint_str.lower():
+            defaults[name] = "2020-01-01"
+        elif hint is None or "None" in hint_str:
             defaults[name] = None
         elif hint is int or "int" in hint_str:
             defaults[name] = 0
@@ -155,8 +192,6 @@ def _default_params_for_run(run_func: Any) -> dict[str, Any]:
             defaults[name] = 0.0
         elif hint is bool or "bool" in hint_str:
             defaults[name] = False
-        elif "date" in hint_str.lower():
-            defaults[name] = "2020-01-01"
         else:
             defaults[name] = ""  # str or unknown
     return defaults
@@ -213,6 +248,49 @@ def _execute_and_verify(code: str, tool_name: str, gen_path: Path) -> None:
     finally:
         tmp_path.unlink(missing_ok=True)
         sys.modules.pop(spec_name, None)
+
+
+def _load_and_run_generated_tool(tool_name: str, params_json: str, gen_path: Path) -> str:
+    """动态加载已生成的工具并执行，供 call_generated_tool 使用。"""
+    _ensure_tool_name_valid(tool_name)
+    py_file = gen_path / f"{tool_name}.py"
+    if not py_file.exists():
+        return f"ERROR: 工具 {tool_name} 不存在，请先使用 generate_code 生成。"
+    try:
+        params = json.loads(params_json) if params_json.strip() else {}
+    except json.JSONDecodeError as e:
+        return f"ERROR: params_json 格式无效: {e}"
+    try:
+        code = py_file.read_text(encoding="utf-8")
+        _validate_generated_code(code)
+    except ValueError as e:
+        return f"ERROR: 工具 {tool_name} 校验失败: {e}"
+    spec = importlib.util.spec_from_file_location(
+        f"structured._call_{tool_name}",
+        py_file,
+    )
+    if spec is None or spec.loader is None:
+        return f"ERROR: 无法加载工具 {tool_name}"
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        sys.modules.pop(spec.name, None)
+        return f"ERROR: 工具 {tool_name} 加载失败: {e}"
+    if not hasattr(mod, "run"):
+        sys.modules.pop(spec.name, None)
+        return f"ERROR: 工具 {tool_name} 无 run() 函数"
+    run_func = getattr(mod, "run")
+    try:
+        result = run_func(**params)
+    except TypeError as e:
+        return f"ERROR: 参数类型错误: {e}。请检查 params_json 中的参数名和取值是否与工具 run() 的 docstring 一致。"
+    except Exception as e:
+        return f"ERROR: 执行失败: {type(e).__name__}: {e}"
+    if not isinstance(result, str):
+        return f"ERROR: run() 应返回 str，得到 {type(result).__name__}"
+    return result
 
 
 def build_structured_tools() -> list:
@@ -331,15 +409,36 @@ def build_structured_tools() -> list:
             out_path = gen_path / f"{tool_name}.py"
             out_path.write_text(code, encoding="utf-8")
             logger.info("Generated tool saved to %s (attempt %d)", out_path, attempt + 1)
-            return f"工具已生成并保存到 {out_path}，工具名: {tool_name}。执行验证已通过，下次 Agent 启动时将自动加载。"
+            # 加载模块获取 run() docstring，供 agent 立即调用 call_generated_tool
+            run_doc = ""
+            try:
+                spec = importlib.util.spec_from_file_location(
+                    f"structured._gen_{tool_name}", out_path
+                )
+                if spec and spec.loader:
+                    mod = importlib.util.module_from_spec(spec)
+                    sys.modules[spec.name] = mod
+                    spec.loader.exec_module(mod)
+                    if hasattr(mod, "run"):
+                        run_doc = (getattr(mod.run, "__doc__", "") or "").strip()
+                    sys.modules.pop(spec.name, None)
+            except Exception:
+                pass
+            hint = ""
+            if run_doc:
+                hint = f"\n\n**本轮即可调用**：使用 call_generated_tool(tool_name=\"{tool_name}\", params_json=...) 传入 JSON 格式参数。参数说明：\n{run_doc}"
+            return (
+                f"工具已生成并保存到 {out_path}，工具名: {tool_name}。"
+                f"执行验证已通过。下一轮问题将自动加载。{hint}"
+            )
 
     @tool
     def generate_code(logic: str, tool_name: str) -> str:
         """根据用户逻辑和本体 schema 生成可复用的 Python 工具并持久化。
 
         生成前应先调用 get_ontology_schema 获取最新 schema。
-        生成后会先执行 run() 验证，通过后才落盘；若执行报错则自动重试生成（最多 3 次），失败则返回错误信息，不保存。
-        生成的工具在下次 Agent 启动时自动加载，可供重复调用。
+        生成后会先执行 run() 验证，通过后才落盘；若执行报错则自动重试生成（最多 3 次）。
+        生成成功后，**本轮即可用 call_generated_tool 调用**；下一轮问题将自动加载到 agent 工具列表。
 
         Args:
             logic: 用户描述的业务逻辑，如「查询指定机构的下辖机构」。
@@ -350,11 +449,34 @@ def build_structured_tools() -> list:
         """
         return _generate_code_impl(logic, tool_name)
 
-    tools: list = [get_ontology_schema, execute_sql, generate_code]
+    def _call_generated_tool_impl(tool_name: str, params_json: str = "{}") -> str:
+        """内部实现：动态加载并执行已生成的工具。"""
+        return _load_and_run_generated_tool(tool_name, params_json, gen_path)
+
+    @tool
+    def call_generated_tool(tool_name: str, params_json: str = "{}") -> str:
+        """动态调用已生成的工具（含 generate_code 本轮刚生成的）。
+
+        当 generate_code 成功生成工具后，**同一轮内**即可用本工具调用，无需等待下一轮。
+        下一轮问题开始时，该工具也会自动加入 agent 工具列表，可直接按工具名调用。
+
+        Args:
+            tool_name: 工具名，与 generate_code 的 tool_name 一致，如 calculate_kpi_yoy。
+            params_json: JSON 格式参数字符串，如 '{"organ_code":"001","data_date":"2024-01-01"}'。
+                参数名和取值需与工具的 run() docstring 一致。
+
+        Returns:
+            工具执行结果（通常为 JSON 字符串）。
+        """
+        return _call_generated_tool_impl(tool_name, params_json)
+
+    tools: list = [get_ontology_schema, execute_sql, generate_code, call_generated_tool]
 
     # Dynamic load generated tools (with validation)
     for py_file in sorted(gen_path.glob("*.py")):
-        if py_file.name.startswith("_") or py_file.name == "__init__.py" or py_file.name.endswith("_tmp.py"):
+        if (py_file.name.startswith("_") or py_file.name == "__init__.py"
+                or py_file.name.endswith("_tmp.py") or py_file.name.endswith("_failed.py")
+                or "_attempt_" in py_file.name):
             continue
         module_name = py_file.stem
         try:
