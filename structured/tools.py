@@ -409,7 +409,6 @@ def build_structured_tools() -> list:
             out_path = gen_path / f"{tool_name}.py"
             out_path.write_text(code, encoding="utf-8")
             logger.info("Generated tool saved to %s (attempt %d)", out_path, attempt + 1)
-            # 加载模块获取 run() docstring，供 agent 立即调用 call_generated_tool
             run_doc = ""
             try:
                 spec = importlib.util.spec_from_file_location(
@@ -449,10 +448,6 @@ def build_structured_tools() -> list:
         """
         return _generate_code_impl(logic, tool_name)
 
-    def _call_generated_tool_impl(tool_name: str, params_json: str = "{}") -> str:
-        """内部实现：动态加载并执行已生成的工具。"""
-        return _load_and_run_generated_tool(tool_name, params_json, gen_path)
-
     @tool
     def call_generated_tool(tool_name: str, params_json: str = "{}") -> str:
         """动态调用已生成的工具（含 generate_code 本轮刚生成的）。
@@ -468,7 +463,7 @@ def build_structured_tools() -> list:
         Returns:
             工具执行结果（通常为 JSON 字符串）。
         """
-        return _call_generated_tool_impl(tool_name, params_json)
+        return _load_and_run_generated_tool(tool_name, params_json, gen_path)
 
     tools: list = [get_ontology_schema, execute_sql, generate_code, call_generated_tool]
 
