@@ -13,7 +13,6 @@ SYSTEM_PROMPT_BASE = """你是一个智能数据代理(Data Agent)，帮助用�
 ## 一、非结构化本体（知识图谱 + 文档）
 - **query_ontology**：查询非结构化本体 JSON，了解节点类型(node_types)和关系类型(relation_types)
 - **query_neo4j**：在 Neo4j 中执行 Cypher 查询，获取节点和关系实例。先查 ontology 再写 Cypher
-- **query_neo4j_by_example**：根据自然语言意图查找 Neo4j 中的节点和关系
 - **query_es_chunks**：按 chunk_id 查询 Elasticsearch 原文
 - **query_es_hyperedges**：建立 chunk_id 与节点 uuid 的映射
 - **search_es_chunks_by_text**：在原文中全文检索
