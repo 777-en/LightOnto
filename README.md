@@ -83,7 +83,8 @@ cp .env.example .env
 ```bash
 uv run python main.py ask "知识图谱中有哪些类型的实体和关系？"
 python main.py ask "来自上海的客户共有几位？"
-python main.py ask --standalone "截至2024年10月15日，中国工商银行天津分行本外币个人消费贷款日均余额是多少？"
+python main.py ask "截至2024年10月15日，中国工商银行天津分行本外币个人消费贷款日均余额是多少？"
+python main.py ask "'各项存款'指标的计算方法是怎样的？"
 python main.py ask "每个品类的商品平均价格是多少？" --stream
 ```
 

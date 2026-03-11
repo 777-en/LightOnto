@@ -1,338 +1,320 @@
 {
-    "node_types": [
-      {
-        "type_def": "Bank",
-        "description": "A commercial bank oarganization in China.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The name of the bank."
-          }
-        ]
-      },
-      {
-        "type_def": "Customer",
-        "description": "An individual or entity that is a client of the bank, segmented into corporate, retail individuals, and small/micro-enterprises.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The identifier for the customer (e.g., individual name, company name)."
-          },
-          {
-            "name": "segment",
-            "description": "The customer segment (e.g., retail individual, corporate, small/micro-enterprise)."
-          },
-          {
-            "name": "age_group",
-            "description": "The age range of the customer (e.g., 20-30, 30-45, 45+)."
-          },
-          {
-            "name": "occupation",
-            "description": "The profession or job type of the customer."
-          },
-          {
-            "name": "credit_status",
-            "description": "The creditworthiness or risk profile of the customer."
-          },
-          {
-            "name": "scale",
-            "description": "The size or scale of the corporate client (e.g., large, medium, small)."
-          },
-          {
-            "name": "quality",
-            "description": "An assessment of the customer's creditworthiness or risk profile, e.g., '优质客群' (high-quality customer group)."
-          }
-        ]
-      },
-      {
-        "type_def": "FinancialProduct",
-        "description": "A financial instrument or service offered by the bank, including liability products (deposits), asset products (loans), and intermediary services.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The name of the financial product (e.g., Personal Consumption Loan, Demand Deposit)."
-          },
-          {
-            "name": "category",
-            "description": "The broad category of the product (e.g., liability, asset, intermediary service)."
-          },
-          {
-            "name": "interest_rate",
-            "description": "The annualized interest rate associated with the product."
-          }
-        ]
-      },
-      {
-        "type_def": "ExternalFactor",
-        "description": "A policy or regulation imposed by authorities that affects bank operations, such as real estate market controls.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The name or description of the regulatory policy."
-          },
-          {
-            "name": "domain",
-            "description": "The domain the policy applies to (e.g., real estate, lending)."
-          },
-          {
-            "name": "objective",
-            "description": "The intended goal or effect of the policy, e.g., stimulating demand, managing inflation."
-          },
-          {
-            "name": "description",
-            "description": "A brief description of its impact (e.g., leads to increased corporate idle funds)."
-          }
-        ]
-      },
-      {
-        "type_def": "Stakeholder",
-        "description": "An external party that assesses or uses a bank's performance data.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The name or type of the stakeholder (e.g., regulator, investor, peer bank)."
-          },
-          {
-            "name": "role",
-            "description": "The primary function or interest of the stakeholder regarding bank performance."
-          }
-        ]
-      },
-      {
-        "type_def": "Report",
-        "description": "A document analyzing the performance of a bank or its components.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The title or identifier of the report."
-          },
-          {
-            "name": "issuer",
-            "description": "The entity (e.g., bank branch) that produced the report."
-          },
-          {
-            "name": "date",
-            "description": "The date of the report or the data it covers."
-          }
-        ]
-      },
-      {
-        "type_def": "Strategy",
-        "description": "A planned course of action adopted by a bank to achieve objectives.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "A descriptive name for the strategy (e.g., SME expansion strategy, cost optimization)."
-          },
-          {
-            "name": "objective",
-            "description": "The primary goal the strategy aims to achieve."
-          }
-        ]
-      },
-      {
-        "type_def": "Channel",
-        "description": "A medium or platform through which banking products are distributed or serviced.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The name of the channel (e.g., mobile banking, branch, partner)."
-          },
-          {
-            "name": "type",
-            "description": "The category of the channel (e.g., online, offline, scenario partnership)."
-          }
-        ]
-      },
-      {
-        "type_def": "MarketingActivity",
-        "description": "A promotional campaign or initiative to attract customers or boost product usage.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The name of the marketing activity."
-          },
-          {
-            "name": "focus",
-            "description": "The primary target or theme of the activity (e.g., specific scenarios, customer segments)."
-          },
-          {
-            "name": "features",
-            "description": "Key offerings or incentives of the activity (e.g., rate increases, fee waivers)."
-          }
-        ]
-      },
-      {
-        "type_def": "Risk",
-        "description": "A potential threat to the bank's financial health, such as credit or fraud risk.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The type of risk (e.g., credit risk, fraud risk, exchange rate risk)."
-          },
-          {
-            "name": "level",
-            "description": "The current level or measurement of the risk (e.g., non-performing loan ratio)."
-          },
-          {
-            "name": "category",
-            "description": "The classification of the risk, e.g., credit risk, market risk, operational risk."
-          }
-        ]
-      },
-      {
-        "type_def": "BusinessLine",
-        "description": "A division or department within a bank responsible for specific types of business, such as corporate finance, personal finance, or financial markets.",
-        "attribute": [
-          {
-            "name": "name",
-            "description": "The name of the business line or division."
-          },
-          {
-            "name": "description",
-            "description": "The focus or activities of the business line."
-          }
-        ]
-      }
-    ],
-    "relation_types": [
-      {
-        "type_def": "OFFERS",
-        "start_node_type": "Bank",
-        "end_node_type": "FinancialProduct",
-        "description": "The bank provides or offers a specific financial product or service to customers."
-      },
-      {
-        "type_def": "SUBJECT_TO",
-        "start_node_type": "Bank",
-        "end_node_type": "ExternalFactor",
-        "description": "The bank's operations are subject to compliance with regulatory policies."
-      },
-      {
-        "type_def": "SERVES",
-        "start_node_type": "Bank",
-        "end_node_type": "Customer",
-        "description": "The bank provides services to a customer segment."
-      },
-      {
-        "type_def": "SERVES",
-        "start_node_type": "FinancialProduct",
-        "end_node_type": "Customer",
-        "description": "A financial product serves the fund management or credit needs of a customer segment."
-      },
-      {
-        "type_def": "REPORTED_TO",
-        "start_node_type": "Bank",
-        "end_node_type": "Stakeholder",
-        "description": "A bank discloses its performance data, based on financial indicators, to external stakeholders for assessment or compliance."
-      },
-      {
-        "type_def": "ISSUED_BY",
-        "start_node_type": "Report",
-        "end_node_type": "Bank",
-        "description": "A report is produced and published by a specific bank or its branch."
-      },
-      {
-        "type_def": "IMPACTS",
-        "start_node_type": "FinancialProduct",
-        "end_node_type": "ExternalFactor",
-        "description": "The offering, structure, or performance of wealth management products is influenced by changes in regulatory policies."
-      },
-      {
-        "type_def": "IMPLEMENTS",
-        "start_node_type": "Bank",
-        "end_node_type": "Strategy",
-        "description": "A bank executes a specific strategic plan to manage its business."
-      },
-      {
-        "type_def": "TARGETS",
-        "start_node_type": "Strategy",
-        "end_node_type": "Customer",
-        "description": "A business strategy is designed to focus on acquiring, retaining, or serving a specific customer segment."
-      },
-      {
-        "type_def": "SUBJECT_TO",
-        "start_node_type": "ExternalFactor",
-        "end_node_type": "Bank",
-        "description": "Indicates that a regulatory body sets rules, standards, and requirements that a bank must follow."
-      },
-      {
-        "type_def": "DISTRIBUTED_VIA",
-        "start_node_type": "FinancialProduct",
-        "end_node_type": "Channel",
-        "description": "A financial product is made available or serviced through a particular channel."
-      },
-      {
-        "type_def": "PROMOTES",
-        "start_node_type": "MarketingActivity",
-        "end_node_type": "FinancialProduct",
-        "description": "A marketing activity is designed to increase the uptake or usage of a financial product."
-      },
-      {
-        "type_def": "TARGETS",
-        "start_node_type": "MarketingActivity",
-        "end_node_type": "Customer",
-        "description": "A marketing activity is aimed at a specific customer segment."
-      },
-      {
-        "type_def": "EXPOSED_TO",
-        "start_node_type": "Bank",
-        "end_node_type": "Risk",
-        "description": "The bank faces a specific type of risk in its operations."
-      },
-      {
-        "type_def": "EXPOSED_TO",
-        "start_node_type": "FinancialProduct",
-        "end_node_type": "Risk",
-        "description": "A loan is linked to a particular risk, such as credit or fraud risk."
-      },
-      {
-        "type_def": "IMPACTS",
-        "start_node_type": "ExternalFactor",
-        "end_node_type": "Bank",
-        "description": "Indicates that a regulatory or macroeconomic policy influences the strategy or performance of a bank."
-      },
-      {
-        "type_def": "IMPACTS",
-        "start_node_type": "ExternalFactor",
-        "end_node_type": "FinancialProduct",
-        "description": "A government or regulatory policy affects the demand, terms, or performance of a financial product."
-      },
-      {
-        "type_def": "ANALYZES",
-        "start_node_type": "Bank",
-        "end_node_type": "Stakeholder",
-        "description": "An investor analyzes a bank's performance, often using its core indicators, for valuation and investment decisions."
-      },
-      {
-        "type_def": "IMPACTS",
-        "start_node_type": "Bank",
-        "end_node_type": "ExternalFactor",
-        "description": "A bank's operational performance, strategy, and risk profile are influenced by external macroeconomic, policy, or competitive factors."
-      },
-      {
-        "type_def": "HAS_BUSINESS_LINE",
-        "start_node_type": "Bank",
-        "end_node_type": "BusinessLine",
-        "description": "A bank is organized into business lines or divisions."
-      },
-      {
-        "type_def": "IMPACTS",
-        "start_node_type": "Bank",
-        "end_node_type": "Strategy",
-        "description": "A bank's performance or strategy is influenced by external or internal initiatives."
-      },
-      {
-        "type_def": "SERVES",
-        "start_node_type": "Bank",
-        "end_node_type": "FinancialProduct",
-        "description": "A bank holds or manages a portfolio of financial products (assets and liabilities)."
-      },
-      {
-        "type_def": "CONDUCTS_ACTIVITY",
-        "start_node_type": "Bank",
-        "end_node_type": "MarketingActivity",
-        "description": "Indicates that a bank executes a specific marketing or promotional campaign."
-      }
-    ]
-  }
+  "node_types": [
+    {
+      "type_def": "Bank",
+      "description": "A commercial bank oarganization in China.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The name of the bank."
+        }
+      ]
+    },
+    {
+      "type_def": "BankIndicator",
+      "description": "银行指标，包括存款类指标，贷款类指标，收入类指标，理财类指标等",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "指标名称"
+        },
+        {
+          "name": "type",
+          "description": "指标类型"
+        },
+        {
+          "name": "definitioin",
+          "description": "指标定义"
+        },
+        {
+          "name": "purpose",
+          "description": "指标用途"
+        },
+        {
+          "name": "calculate_method",
+          "description": "指标计算方法"
+        },
+        {
+          "name": "analyse_method",
+          "description": "指标分析方法"
+        },
+        {
+          "name": "impact_analyse",
+          "description": "指标变动对银行经营的影响分析"
+        },
+        {
+          "name": "industry_standard",
+          "description": "指标的同业参考标准"
+        }
+      ]
+    },
+    {
+      "type_def": "Customer",
+      "description": "An individual or entity that is a client of the bank, segmented into corporate, retail individuals, and small/micro-enterprises.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The identifier for the customer (e.g., individual name, company name)."
+        },
+        {
+          "name": "segment",
+          "description": "The customer segment (e.g., retail individual, corporate, small/micro-enterprise)."
+        },
+        {
+          "name": "age_group",
+          "description": "The age range of the customer (e.g., 20-30, 30-45, 45+)."
+        },
+        {
+          "name": "occupation",
+          "description": "The profession or job type of the customer."
+        },
+        {
+          "name": "credit_status",
+          "description": "The creditworthiness or risk profile of the customer."
+        },
+        {
+          "name": "scale",
+          "description": "The size or scale of the corporate client (e.g., large, medium, small)."
+        },
+        {
+          "name": "quality",
+          "description": "An assessment of the customer's creditworthiness or risk profile, e.g., '优质客群' (high-quality customer group)."
+        }
+      ]
+    },
+    {
+      "type_def": "FinancialProduct",
+      "description": "A financial instrument or service offered by the bank, including liability products (deposits), asset products (loans), and intermediary services.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The name of the financial product (e.g., Personal Consumption Loan, Demand Deposit)."
+        },
+        {
+          "name": "category",
+          "description": "The broad category of the product (e.g., liability, asset, intermediary service)."
+        },
+        {
+          "name": "interest_rate",
+          "description": "The annualized interest rate associated with the product."
+        }
+      ]
+    },
+    {
+      "type_def": "ExternalFactor",
+      "description": "A policy or regulation imposed by authorities that affects bank operations, such as real estate market controls.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The name or description of the regulatory policy."
+        },
+        {
+          "name": "domain",
+          "description": "The domain the policy applies to (e.g., real estate, lending)."
+        },
+        {
+          "name": "objective",
+          "description": "The intended goal or effect of the policy, e.g., stimulating demand, managing inflation."
+        },
+        {
+          "name": "description",
+          "description": "A brief description of its impact (e.g., leads to increased corporate idle funds)."
+        }
+      ]
+    },
+    {
+      "type_def": "Report",
+      "description": "A document analyzing the performance of a bank or its components.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The title or identifier of the report."
+        },
+        {
+          "name": "issuer",
+          "description": "The entity (e.g., bank branch) that produced the report."
+        },
+        {
+          "name": "date",
+          "description": "The date of the report or the data it covers."
+        }
+      ]
+    },
+    {
+      "type_def": "Strategy",
+      "description": "A planned course of action adopted by a bank to achieve objectives.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "A descriptive name for the strategy (e.g., SME expansion strategy, cost optimization)."
+        },
+        {
+          "name": "objective",
+          "description": "The primary goal the strategy aims to achieve."
+        }
+      ]
+    },
+    {
+      "type_def": "Channel",
+      "description": "A medium or platform through which banking products are distributed or serviced.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The name of the channel (e.g., mobile banking, branch, partner)."
+        },
+        {
+          "name": "type",
+          "description": "The category of the channel (e.g., online, offline, scenario partnership)."
+        }
+      ]
+    },
+    {
+      "type_def": "MarketingActivity",
+      "description": "A promotional campaign or initiative to attract customers or boost product usage.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The name of the marketing activity."
+        },
+        {
+          "name": "focus",
+          "description": "The primary target or theme of the activity (e.g., specific scenarios, customer segments)."
+        },
+        {
+          "name": "features",
+          "description": "Key offerings or incentives of the activity (e.g., rate increases, fee waivers)."
+        }
+      ]
+    },
+    {
+      "type_def": "Risk",
+      "description": "A potential threat to the bank's financial health, such as credit or fraud risk.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The type of risk (e.g., credit risk, fraud risk, exchange rate risk)."
+        },
+        {
+          "name": "level",
+          "description": "The current level or measurement of the risk (e.g., non-performing loan ratio)."
+        },
+        {
+          "name": "category",
+          "description": "The classification of the risk, e.g., credit risk, market risk, operational risk."
+        }
+      ]
+    },
+    {
+      "type_def": "BusinessLine",
+      "description": "A division or department within a bank responsible for specific types of business, such as corporate finance, personal finance, or financial markets.",
+      "attribute": [
+        {
+          "name": "name",
+          "description": "The name of the business line or division."
+        },
+        {
+          "name": "description",
+          "description": "The focus or activities of the business line."
+        }
+      ]
+    }
+  ],
+  "relation_types": [
+    {
+      "type_def": "OFFERS",
+      "start_node_type": "Bank",
+      "end_node_type": "FinancialProduct",
+      "description": "The bank provides or offers a specific financial product or service to customers."
+    },
+    {
+      "type_def": "SERVES",
+      "start_node_type": "Bank",
+      "end_node_type": "Customer",
+      "description": "The bank provides services to a customer segment."
+    },
+    {
+      "type_def": "SERVES",
+      "start_node_type": "FinancialProduct",
+      "end_node_type": "Customer",
+      "description": "A financial product serves the fund management or credit needs of a customer segment."
+    },
+    {
+      "type_def": "ISSUED_BY",
+      "start_node_type": "Report",
+      "end_node_type": "Bank",
+      "description": "A report is produced and published by a specific bank or its branch."
+    },
+    {
+      "type_def": "FOR_INDICATOR",
+      "start_node_type": "Report",
+      "end_node_type": "BankIndicator",
+      "description": "银行分析报告是针对哪个指标的"
+    },
+    {
+      "type_def": "IMPLEMENTS",
+      "start_node_type": "Bank",
+      "end_node_type": "Strategy",
+      "description": "A bank executes a specific strategic plan to manage its business."
+    },
+    {
+      "type_def": "TARGETS",
+      "start_node_type": "Strategy",
+      "end_node_type": "Customer",
+      "description": "A business strategy is designed to focus on acquiring, retaining, or serving a specific customer segment."
+    },
+    {
+      "type_def": "DISTRIBUTED_VIA",
+      "start_node_type": "FinancialProduct",
+      "end_node_type": "Channel",
+      "description": "A financial product is made available or serviced through a particular channel."
+    },
+    {
+      "type_def": "PROMOTES",
+      "start_node_type": "MarketingActivity",
+      "end_node_type": "FinancialProduct",
+      "description": "A marketing activity is designed to increase the uptake or usage of a financial product."
+    },
+    {
+      "type_def": "TARGETS",
+      "start_node_type": "MarketingActivity",
+      "end_node_type": "Customer",
+      "description": "A marketing activity is aimed at a specific customer segment."
+    },
+    {
+      "type_def": "EXPOSED_TO",
+      "start_node_type": "Bank",
+      "end_node_type": "Risk",
+      "description": "The bank faces a specific type of risk in its operations."
+    },
+    {
+      "type_def": "EXPOSED_TO",
+      "start_node_type": "FinancialProduct",
+      "end_node_type": "Risk",
+      "description": "A loan is linked to a particular risk, such as credit or fraud risk."
+    },
+    {
+      "type_def": "IMPACTS",
+      "start_node_type": "ExternalFactor",
+      "end_node_type": "Bank",
+      "description": "Indicates that a regulatory or macroeconomic policy influences the strategy or performance of a bank."
+    },
+    {
+      "type_def": "IMPACTS",
+      "start_node_type": "ExternalFactor",
+      "end_node_type": "FinancialProduct",
+      "description": "A government or regulatory policy affects the demand, terms, or performance of a financial product."
+    },
+    {
+      "type_def": "HAS_BUSINESS_LINE",
+      "start_node_type": "Bank",
+      "end_node_type": "BusinessLine",
+      "description": "A bank is organized into business lines or divisions."
+    },
+    {
+      "type_def": "CONDUCTS_ACTIVITY",
+      "start_node_type": "Bank",
+      "end_node_type": "MarketingActivity",
+      "description": "Indicates that a bank executes a specific marketing or promotional campaign."
+    }
+  ]
+}
