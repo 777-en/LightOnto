@@ -127,37 +127,6 @@ def query_neo4j(cypher_query: str) -> str:
         return json.dumps({"error": str(e)}, ensure_ascii=False)
 
 
-@tool
-def query_neo4j_by_example(
-    intent: str,
-    node_labels: Optional[str] = None,
-    relation_type: Optional[str] = None,
-    limit: int = 20,
-) -> str:
-    """根据自然语言意图，在 Neo4j 中查找相关节点和关系。适合不熟悉 Cypher 时使用。
-
-    Args:
-        intent: 查询意图的自然语言描述，如"查找所有人物及其工作公司"
-        node_labels: 可选，节点标签，逗号分隔，如 "Person,Company"
-        relation_type: 可选，关系类型，如 WORK_AT
-        limit: 返回结果数量上限，默认 20
-
-    Returns:
-        查询结果的文本描述
-    """
-    cypher = f"MATCH (n) RETURN n LIMIT {limit}"
-    if node_labels and relation_type:
-        labels = [l.strip() for l in node_labels.split(",")]
-        if len(labels) >= 2:
-            cypher = f"MATCH (a:{labels[0]})-[r:{relation_type}]->(b:{labels[1]}) RETURN a, r, b LIMIT {limit}"
-        elif len(labels) == 1:
-            cypher = f"MATCH (n:{labels[0]}) RETURN n LIMIT {limit}"
-    elif node_labels:
-        labels = [l.strip() for l in node_labels.split(",")]
-        cypher = f"MATCH (n:{labels[0]}) RETURN n LIMIT {limit}"
-    return query_neo4j.invoke({"cypher_query": cypher})
-
-
 # --- Elasticsearch Tools ---
 
 def _get_es_client():
@@ -296,7 +265,6 @@ def search_es_chunks_by_text(query: str, size: int = 5) -> str:
 UNSTRUCTURED_TOOLS = [
     query_ontology,
     query_neo4j,
-    query_neo4j_by_example,
     query_es_chunks,
     query_es_hyperedges,
     search_es_chunks_by_text,
