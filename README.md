@@ -15,10 +15,12 @@
                            │
 ┌──────────────────────────▼──────────────────────────────────┐
 │                    统一语义层（Semantic）                        │
+│  ┌────────────────────────────────────────────────────────────┐  │
+│  │ 公共：get_ontology_info（info_type=structured/unstructured）   │  │
+│  └────────────────────────────────────────────────────────────┘  │
 │  ┌─────────────────────┐    ┌─────────────────────────────┐  │
 │  │ unstructured/       │    │ structured/                  │  │
 │  │ 非结构化本体          │    │ 结构化本体                   │  │
-│  │ • get_ontology_info│    │ • get_ontology_info         │  │
 │  │ • query_neo4j      │    │ • get_data_from_source       │  │
 │  │ • query_es_*       │    │ • generate_code（生成工具）   │  │
 │  │ Neo4j + ES +       │    │ • call_generated_tool        │  │
@@ -67,7 +69,7 @@ LLM Agentic 层根据用户问题选择工具；工具调用后，**非结构化
 | **图数据查询** | Neo4j | `query_neo4j` 使用官方 `neo4j` 驱动（`GraphDatabase.driver`），通过 `NEO4J_URI` 与认证建立连接；只读 Cypher 经 `session.run()` 执行，结果序列化为 JSON 返回。 |
 | **文档与原文** | Elasticsearch | `query_es_chunks`、`query_es_hyperedges`、`search_es_chunks_by_text` 使用官方 `elasticsearch` 客户端，通过 `ES_HOST`（及可选的 `ES_USER`/`ES_PASSWORD`）连接；对 `document_report`、`hyperedges` 等索引执行 `search` API（terms/match 等），只读 `_source` 指定字段并返回。 |
 
-整体上：**本体**来自本地 JSON，**图与文档**分别由 Neo4j 驱动和 ES 客户端直连对应服务，无经语义层或中间查询引擎，工具内一次调用即完成「请求 → 数据源 → 结果」闭环。
+
 
 ### 结构化本体（structured/）
 
@@ -81,7 +83,7 @@ LLM Agentic 层根据用户问题选择工具；工具调用后，**非结构化
 
 ### 小结
 
-- **非结构化**：本地 JSON + Neo4j 驱动 + ES 客户端，工具直连各数据源，无中间语义层。
+- **非结构化**：本地 JSON + Neo4j 驱动 + ES 客户端，工具直连各数据源。
 - **结构化**：YAML 本体进内存语义层（OntologyRegistry），业务数据经 DataSource + QueryEngine 统一只读访问（当前为 MySQL）；支持 `generate_code` 动态生成可复用工具并持久化，扩展新数据库类型只需实现 `DataSource` 并在工厂中注册。
 
 ## 快速开始
