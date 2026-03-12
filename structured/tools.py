@@ -297,7 +297,7 @@ def build_structured_tools() -> list:
     """Construct LangChain tools that directly call registry and query engine.
 
     Returns:
-        A list of LangChain Tool objects (get_ontology_schema, execute_sql, generate_code, + dynamic).
+        A list of LangChain Tool objects (get_data_from_source, generate_code, + dynamic).
     """
     settings = get_settings()
     registry = get_default_registry()
@@ -315,16 +315,7 @@ def build_structured_tools() -> list:
     gen_path.mkdir(parents=True, exist_ok=True)
 
     @tool
-    def get_ontology_schema() -> str:
-        """获取结构化本体 schema，了解业务实体、属性、表及关系。
-
-        在生成 SQL 之前，必须先调用此工具获取 schema。
-        返回所有业务实体、属性、数据类型及实体间关系的描述。
-        """
-        return registry.schema.to_llm_description()
-
-    @tool
-    def execute_sql(sql: str, params: dict[str, Any] | None = None) -> str:
+    def get_data_from_source(sql: str, params: dict[str, Any] | None = None) -> str:
         """对结构化数据源执行只读 SQL SELECT 查询。
 
         Args:
@@ -435,7 +426,7 @@ def build_structured_tools() -> list:
     def generate_code(logic: str, tool_name: str) -> str:
         """根据用户逻辑和本体 schema 生成可复用的 Python 工具并持久化。
 
-        生成前应先调用 get_ontology_schema 获取最新 schema。
+        生成前应先调用 get_ontology_info(info_type="structured") 获取最新 schema。
         生成后会先执行 run() 验证，通过后才落盘；若执行报错则自动重试生成（最多 3 次）。
         生成成功后，**本轮即可用 call_generated_tool 调用**；下一轮问题将自动加载到 agent 工具列表。
 
@@ -465,7 +456,7 @@ def build_structured_tools() -> list:
         """
         return _load_and_run_generated_tool(tool_name, params_json, gen_path)
 
-    tools: list = [get_ontology_schema, execute_sql, generate_code, call_generated_tool]
+    tools: list = [get_data_from_source, generate_code, call_generated_tool]
 
     # Dynamic load generated tools (with validation)
     for py_file in sorted(gen_path.glob("*.py")):

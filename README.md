@@ -18,8 +18,8 @@
 │  ┌─────────────────────┐    ┌─────────────────────────────┐  │
 │  │ unstructured/       │    │ structured/                  │  │
 │  │ 非结构化本体          │    │ 结构化本体                   │  │
-│  │ • query_ontology   │    │ • get_ontology_schema       │  │
-│  │ • query_neo4j      │    │ • execute_sql                │  │
+│  │ • get_ontology_info│    │ • get_ontology_info         │  │
+│  │ • query_neo4j      │    │ • get_data_from_source       │  │
 │  │ • query_es_*       │    │ • generate_code（生成工具）   │  │
 │  │ Neo4j + ES +       │    │ • call_generated_tool        │  │
 │  │ ontology.json      │    │ • 动态加载 generated_tools/  │  │
@@ -45,7 +45,7 @@
 │   ├── data/              # MySQL 数据源
 │   ├── definitions/       # YAML 本体定义
 │   ├── generated_tools/   # LLM 生成的 Python 工具（generate_code 持久化）
-│   └── tools.py           # get_ontology_schema, execute_sql, generate_code, call_generated_tool
+│   └── tools.py           # get_data_from_source, generate_code, call_generated_tool
 ├── config/
 │   └── settings.py       # 统一配置
 ├── logs/                  # 日志目录（agent.log 等）
@@ -63,7 +63,7 @@ LLM Agentic 层根据用户问题选择工具；工具调用后，**非结构化
 
 | 能力 | 底层数据源 | 访问与实现方式 |
 |------|------------|----------------|
-| **本体 schema** | 本地 JSON 文件 | `query_ontology` 通过 `settings.ontology_path` 读取 JSON 本体（默认 `unstructured/ontology_example.json`），在进程内解析并返回节点类型、关系类型等；无远程调用。 |
+| **本体 schema** | 本地 JSON 文件 | `get_ontology_info(info_type="unstructured")` 通过 `settings.ontology_path` 读取 JSON 本体（默认 `unstructured/ontology_example.json`），在进程内解析并返回节点类型、关系类型等；无远程调用。 |
 | **图数据查询** | Neo4j | `query_neo4j` 使用官方 `neo4j` 驱动（`GraphDatabase.driver`），通过 `NEO4J_URI` 与认证建立连接；只读 Cypher 经 `session.run()` 执行，结果序列化为 JSON 返回。 |
 | **文档与原文** | Elasticsearch | `query_es_chunks`、`query_es_hyperedges`、`search_es_chunks_by_text` 使用官方 `elasticsearch` 客户端，通过 `ES_HOST`（及可选的 `ES_USER`/`ES_PASSWORD`）连接；对 `document_report`、`hyperedges` 等索引执行 `search` API（terms/match 等），只读 `_source` 指定字段并返回。 |
 
@@ -73,8 +73,8 @@ LLM Agentic 层根据用户问题选择工具；工具调用后，**非结构化
 
 | 能力 | 底层数据源 | 访问与实现方式 |
 |------|------------|----------------|
-| **本体 schema** | YAML 定义文件 | `get_ontology_schema` 不直接读文件；启动时由 `OntologyRegistry.load_from_files(ontology_definition_files)` 将 `definitions/*.yaml` 加载为内存中的 `OntologySchema`，工具仅返回 `registry.schema.to_llm_description()`，无运行时数据库访问。 |
-| **业务数据查询** | MySQL（或可扩展的 PostgreSQL 等） | 数据源由 `create_datasource(datasource_type, datasource_url)` 工厂创建（当前实现为 `MySQLDataSource`，基于 SQLAlchemy 连接池）。`execute_sql` 将用户/生成的 SQL 交给 `QueryEngine.execute(sql, params)`：先做只读校验（禁止 INSERT/UPDATE/DELETE 等），再调用 `datasource.execute(sql, params)`，返回 `QueryResult`（rows + column_names + row_count），序列化为 JSON 给 Agent。 |
+| **本体 schema** | YAML 定义文件 | `get_ontology_info(info_type="structured")` 不直接读文件；由 `OntologyRegistry.load_from_files(ontology_definition_files)` 将 `definitions/*.yaml` 加载为内存中的 `OntologySchema`，工具返回 `registry.schema.to_llm_description()`，无运行时数据库访问。 |
+| **业务数据查询** | MySQL（或可扩展的 PostgreSQL 等） | 数据源由 `create_datasource(datasource_type, datasource_url)` 工厂创建（当前实现为 `MySQLDataSource`，基于 SQLAlchemy 连接池）。`get_data_from_source` 将用户/生成的 SQL 交给 `QueryEngine.execute(sql, params)`：先做只读校验（禁止 INSERT/UPDATE/DELETE 等），再调用 `datasource.execute(sql, params)`，返回 `QueryResult`（rows + column_names + row_count），序列化为 JSON 给 Agent。 |
 | **动态生成工具** | 本地 Python 文件 | `generate_code` 根据用户逻辑和本体 schema 调用 LLM 生成 Python 代码，定义 `run(...) -> str`，经语法/安全校验及 `run()` 烟雾测试后持久化到 `generated_tools/`。`call_generated_tool` 动态加载并执行已生成工具。Agent 启动时自动扫描 `generated_tools/*.py` 并注册为工具，下一轮问题即可直接调用。 |
 
 即：**本体**由 YAML 在启动时加载到语义层内存；**业务数据**经「DataSource 抽象 → 具体实现（如 MySQL）→ QueryEngine 校验 → 执行」访问，所有写操作在 QueryEngine 层被拒绝，保证只读；**生成工具**持久化后可在同一轮通过 `call_generated_tool` 调用，下一轮自动加载到工具列表。
@@ -148,12 +148,12 @@ python main.py interactive --debug
 
 | 问题类型           | 建议工具链                          |
 |--------------------|-------------------------------------|
-| 有哪些实体/关系？   | query_ontology / get_ontology_schema |
-| 某人工作过的公司？ | query_ontology → query_neo4j         |
+| 有哪些实体/关系？   | get_ontology_info                    |
+| 某人工作过的公司？ | get_ontology_info → query_neo4j     |
 | 某 chunk 的原文？  | query_es_chunks                     |
 | 包含某关键词的原文？| search_es_chunks_by_text            |
-| 销售额统计、客户数？| get_ontology_schema → execute_sql   |
-| 创建可复用工具？   | get_ontology_schema → generate_code → call_generated_tool |
+| 销售额统计、客户数？| get_ontology_info → get_data_from_source |
+| 创建可复用工具？   | get_ontology_info → generate_code → call_generated_tool |
 | 调用已生成工具？   | 直接调用工具名（如 calculate_total_deposits）或 call_generated_tool |
 
 ## 配置说明

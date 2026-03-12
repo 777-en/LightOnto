@@ -57,6 +57,10 @@ def _collect_tools() -> List[BaseTool]:
     settings = get_settings()
     tools: List[BaseTool] = []
 
+    if settings.enable_unstructured or settings.enable_structured:
+        from agent.ontology_tools import get_ontology_info
+        tools.append(get_ontology_info)
+
     if settings.enable_unstructured:
         from unstructured.tools import UNSTRUCTURED_TOOLS
         tools.extend(UNSTRUCTURED_TOOLS)

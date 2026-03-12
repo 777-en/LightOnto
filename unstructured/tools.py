@@ -1,73 +1,10 @@
-"""Tools for unstructured ontology — Neo4j, Elasticsearch, JSON ontology."""
+"""Tools for unstructured ontology — Neo4j, Elasticsearch."""
 import json
-from pathlib import Path
 from typing import Optional
 
 from langchain_core.tools import tool
 
 from config.settings import get_settings
-
-
-# --- Ontology Tool ---
-
-def _load_ontology() -> dict:
-    """Load ontology from JSON file."""
-    settings = get_settings()
-    path = Path(settings.ontology_path)
-    if not path.exists():
-        return {"error": f"Ontology file not found: {path}"}
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-@tool
-def query_ontology(
-    query_type: str = "all",
-    node_type: Optional[str] = None,
-    relation_type: Optional[str] = None,
-) -> str:
-    """查询非结构化本体定义，了解知识图谱的 schema 结构（节点类型、关系类型）。
-
-    Args:
-        query_type: 查询类型。可选: "all"(全部)、"node_types"(仅节点类型)、"relation_types"(仅关系类型)
-        node_type: 可选，指定节点类型名获取详细信息
-        relation_type: 可选，指定关系类型名获取详细信息
-
-    Returns:
-        本体定义的 JSON 或文本描述
-    """
-    ont = _load_ontology()
-    if "error" in ont:
-        return json.dumps(ont, ensure_ascii=False, indent=2)
-
-    result = {}
-
-    if query_type == "all" or query_type == "node_types":
-        node_types = ont.get("node_types", [])
-        if node_type:
-            for nt in node_types:
-                if nt.get("type_def") == node_type:
-                    result["node_type_detail"] = nt
-                    break
-            if "node_type_detail" not in result:
-                result["error"] = f"Node type '{node_type}' not found"
-        else:
-            result["node_types"] = node_types
-
-    if query_type == "all" or query_type == "relation_types":
-        if "error" not in result:
-            relation_types = ont.get("relation_types", [])
-            if relation_type:
-                for rt in relation_types:
-                    if rt.get("type_def") == relation_type:
-                        result["relation_type_detail"] = rt
-                        break
-                if "relation_type_detail" not in result:
-                    result["error"] = result.get("error", "") or f"Relation type '{relation_type}' not found"
-            else:
-                result["relation_types"] = relation_types
-
-    return json.dumps(result, ensure_ascii=False, indent=2)
 
 
 # --- Neo4j Tool ---
@@ -263,7 +200,6 @@ def search_es_chunks_by_text(query: str, size: int = 5) -> str:
 
 
 UNSTRUCTURED_TOOLS = [
-    query_ontology,
     query_neo4j,
     query_es_chunks,
     query_es_hyperedges,
