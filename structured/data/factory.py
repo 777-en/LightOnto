@@ -16,7 +16,8 @@ def create_datasource(
         return MySQLDataSource(url=url, **kwargs)  # type: ignore[arg-type]
 
     if datasource_type == "postgresql":
-        raise NotImplementedError("PostgreSQL datasource is not yet implemented.")
+        from .postgresql import PostgreSQLDataSource
+        return PostgreSQLDataSource(url=url, **kwargs)  # type: ignore[arg-type]
 
     raise ValueError(
         f"Unsupported datasource_type: '{datasource_type}'. "

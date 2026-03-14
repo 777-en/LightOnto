@@ -319,7 +319,7 @@ def build_structured_tools() -> list:
         """对结构化数据源执行只读 SQL SELECT 查询。
 
         Args:
-            sql: 有效的 MySQL SELECT 语句。
+            sql: 有效的 SELECT 语句（MySQL/PostgreSQL 等，取决于数据源配置）。
             params: 可选，命名参数，用于安全参数化，如 {"customer_id": 42}。
 
         Returns:
@@ -350,6 +350,59 @@ def build_structured_tools() -> list:
             return f"ERROR: Query failed — {exc}"
         except RuntimeError as exc:
             return f"ERROR: Query failed — {exc}"
+
+    tools_list: list = [get_data_from_source, generate_code, call_generated_tool]
+
+    # 可选：PostgreSQL 语义层查询工具（与 MySQL 业务数据并存）
+    if getattr(settings, "postgresql_datasource_url", "") and settings.postgresql_datasource_url.strip():
+        pg_datasource = create_datasource(
+            datasource_type="postgresql",
+            url=settings.postgresql_datasource_url.strip(),
+        )
+        pg_datasource.connect()
+        pg_query_engine = QueryEngine(datasource=pg_datasource, registry=registry)
+
+        @tool
+        def get_data_from_semantic_layer(sql: str, params: dict[str, Any] | None = None) -> str:
+            """对 PostgreSQL 语义层执行只读 SQL SELECT 查询。
+
+            用于查询语义表、指标/维度定义等元数据。业务数据请使用 get_data_from_source（MySQL）。
+
+            Args:
+                sql: 有效的 PostgreSQL SELECT 语句。
+                params: 可选，命名参数，用于安全参数化，如 {"schema_name": "public"}。
+
+            Returns:
+                JSON 字符串，包含 rows、column_names、row_count。
+            """
+            try:
+                result = pg_query_engine.execute(sql, params)
+                rows = result.rows
+                row_count = result.row_count
+                if row_count > 50:
+                    rows = rows[:50]
+                    summary = f"\n[Showing first 50 of {row_count} rows]"
+                else:
+                    summary = ""
+                return (
+                    json.dumps(
+                        {
+                            "rows": rows,
+                            "column_names": result.column_names,
+                            "row_count": row_count,
+                        },
+                        ensure_ascii=False,
+                        default=str,
+                    )
+                    + summary
+                )
+            except PermissionError as exc:
+                return f"ERROR: Query failed — {exc}"
+            except RuntimeError as exc:
+                return f"ERROR: Query failed — {exc}"
+
+        tools_list.append(get_data_from_semantic_layer)
+        logger.info("PostgreSQL semantic layer tool enabled (get_data_from_semantic_layer)")
 
     def _generate_code_impl(logic: str, tool_name: str) -> str:
         _ensure_tool_name_valid(tool_name)
@@ -456,8 +509,6 @@ def build_structured_tools() -> list:
         """
         return _load_and_run_generated_tool(tool_name, params_json, gen_path)
 
-    tools: list = [get_data_from_source, generate_code, call_generated_tool]
-
     # Dynamic load generated tools (with validation)
     for py_file in sorted(gen_path.glob("*.py")):
         if (py_file.name.startswith("_") or py_file.name == "__init__.py"
@@ -500,9 +551,112 @@ def build_structured_tools() -> list:
                 description=description,
             )
             dyn_tool._is_generated = True
-            tools.append(dyn_tool)
+            tools_list.append(dyn_tool)
             logger.info("Loaded generated tool: %s", module_name)
         except Exception as e:
             logger.warning("Failed to load generated tool %s: %s", module_name, e, exc_info=False)
 
-    return tools
+    return tools_list
+
+
+def build_query_only_tools() -> list:
+    """仅返回「执行 SQL 查询」工具，供仅需「查库 + 语义层 schema」的 agent 使用。
+
+    Returns:
+        只包含 get_data_from_source 的列表。
+    """
+    settings = get_settings()
+    registry = get_default_registry()
+    registry.load_from_files(settings.ontology_definition_files)
+    datasource = create_datasource(
+        datasource_type=settings.datasource_type,
+        url=settings.datasource_url,
+    )
+    datasource.connect()
+    query_engine = QueryEngine(datasource=datasource, registry=registry)
+
+    @tool
+    def get_data_from_source(sql: str, params: dict[str, Any] | None = None) -> str:
+        """对结构化数据源执行只读 SQL SELECT 查询。
+
+        Args:
+            sql: 有效的 SELECT 语句（如 PostgreSQL/MySQL 等，取决于数据源配置）。
+            params: 可选，命名参数用于安全参数化，如 {"customer_id": 42}。
+
+        Returns:
+            JSON 字符串，包含 rows、column_names、row_count。
+        """
+        try:
+            result = query_engine.execute(sql, params)
+            rows = result.rows
+            row_count = result.row_count
+            if row_count > 50:
+                rows = rows[:50]
+                summary = f"\n[Showing first 50 of {row_count} rows]"
+            else:
+                summary = ""
+            return (
+                json.dumps(
+                    {
+                        "rows": rows,
+                        "column_names": result.column_names,
+                        "row_count": row_count,
+                    },
+                    ensure_ascii=False,
+                    default=str,
+                )
+                + summary
+            )
+        except PermissionError as exc:
+            return f"ERROR: Query failed — {exc}"
+        except RuntimeError as exc:
+            return f"ERROR: Query failed — {exc}"
+
+    query_tools: list = [get_data_from_source]
+    if getattr(settings, "postgresql_datasource_url", "") and settings.postgresql_datasource_url.strip():
+        pg_datasource = create_datasource(
+            datasource_type="postgresql",
+            url=settings.postgresql_datasource_url.strip(),
+        )
+        pg_datasource.connect()
+        pg_query_engine = QueryEngine(datasource=pg_datasource, registry=registry)
+
+        @tool
+        def get_data_from_semantic_layer(sql: str, params: dict[str, Any] | None = None) -> str:
+            """对 PostgreSQL 语义层执行只读 SQL SELECT 查询。用于查询语义表、指标/维度定义等；业务数据请用 get_data_from_source。
+
+            Args:
+                sql: 有效的 PostgreSQL SELECT 语句。
+                params: 可选，命名参数，如 {"schema_name": "public"}。
+
+            Returns:
+                JSON 字符串，包含 rows、column_names、row_count。
+            """
+            try:
+                result = pg_query_engine.execute(sql, params)
+                rows = result.rows
+                row_count = result.row_count
+                if row_count > 50:
+                    rows = rows[:50]
+                    summary = f"\n[Showing first 50 of {row_count} rows]"
+                else:
+                    summary = ""
+                return (
+                    json.dumps(
+                        {
+                            "rows": rows,
+                            "column_names": result.column_names,
+                            "row_count": row_count,
+                        },
+                        ensure_ascii=False,
+                        default=str,
+                    )
+                    + summary
+                )
+            except PermissionError as exc:
+                return f"ERROR: Query failed — {exc}"
+            except RuntimeError as exc:
+                return f"ERROR: Query failed — {exc}"
+
+        query_tools.append(get_data_from_semantic_layer)
+    return query_tools

@@ -4,16 +4,62 @@ from __future__ import annotations
 import logging
 from typing import Any, List, Optional
 
-from langchain_core.messages import HumanMessage
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.outputs import LLMResult
 from langchain_core.tools import BaseTool
 from langgraph.prebuilt import create_react_agent
-
-from config.settings import get_settings
 
 from .llm import get_llm
 from .prompts import get_system_message
 
 logger = logging.getLogger(__name__)
+
+
+def _log_single_ai_message(msg: AIMessage, step_label: str) -> None:
+    """把单条 AIMessage 的思考/输出打到日志（与 log_llm_thinking 单条逻辑一致）。"""
+    kwargs = getattr(msg, "additional_kwargs", None) or {}
+    reasoning = kwargs.get("reasoning_content")
+    if reasoning and isinstance(reasoning, str):
+        logger.info("大模型思考过程 %s:\n%s", step_label, reasoning)
+    if hasattr(msg, "content") and isinstance(msg.content, list):
+        for block in msg.content:
+            if getattr(block, "type", None) == "reasoning" and getattr(block, "text", None):
+                logger.info("大模型思考过程 %s:\n%s", step_label, block.text)
+    content = getattr(msg, "content", None)
+    if isinstance(content, str) and content.strip():
+        tool_calls = getattr(msg, "tool_calls", None) or []
+        label = "大模型思考/输出 " + step_label
+        if tool_calls:
+            label += " (本步含 %d 个 tool_call)" % len(tool_calls)
+        logger.info("%s:\n%s", label, content)
+
+
+class _ThinkingSyncCallbackHandler(BaseCallbackHandler):
+    """在每次 LLM 返回时立即打日志，使「思考」与「工具调用」按执行顺序交错。"""
+
+    _step: int = 0
+
+    def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        generations = getattr(response, "generations", None) or []
+        for gen_list in generations:
+            for gen in gen_list:
+                msg = getattr(gen, "message", None)
+                if isinstance(msg, AIMessage):
+                    self._step += 1
+                    _log_single_ai_message(msg, "[步骤 %d]" % self._step)
+                    break
+            else:
+                continue
+            break
+
+
+def log_llm_thinking(messages: List[Any]) -> None:
+    """把大模型思考过程打印到日志（仅在没有用 callback 时做事后汇总）。"""
+    for i, msg in enumerate(messages):
+        if not isinstance(msg, AIMessage):
+            continue
+        _log_single_ai_message(msg, "[消息 #%d]" % (i + 1))
 
 # 日志结果预览最大长度
 _TOOL_RESULT_PREVIEW_LEN = 100000
@@ -53,26 +99,16 @@ def _wrap_tool_with_logging(t: BaseTool) -> BaseTool:
 
 
 def _collect_tools() -> List[BaseTool]:
-    """Collect tools based on config (unstructured + structured)."""
-    settings = get_settings()
+    """仅收集：执行 SQL 查询工具 + 语义层 schema 工具。"""
     tools: List[BaseTool] = []
+    from structured.tools import build_query_only_tools
+    from agent.semantic_layer_schema_tools import get_all_semantic_layer_schema_tools
 
-    if settings.enable_unstructured or settings.enable_structured:
-        from agent.ontology_tools import get_ontology_info
-        tools.append(get_ontology_info)
-
-    if settings.enable_unstructured:
-        from unstructured.tools import UNSTRUCTURED_TOOLS
-        tools.extend(UNSTRUCTURED_TOOLS)
-
-    if settings.enable_structured:
-        from structured.tools import build_structured_tools
-        tools.extend(build_structured_tools())
+    tools.extend(build_query_only_tools())
+    tools.extend(get_all_semantic_layer_schema_tools())
 
     if not tools:
-        raise RuntimeError(
-            "No tools available. Configure ENABLE_UNSTRUCTURED and/or ENABLE_STRUCTURED."
-        )
+        raise RuntimeError("No tools available.")
     return [_wrap_tool_with_logging(t) for t in tools]
 
 
@@ -98,13 +134,20 @@ def run_agent(
     agent=None,
     stream: bool = False,
 ) -> Any:
-    """Run the agent with a user question."""
+    """Run the agent with a user question.
+
+    使用 _ThinkingSyncCallbackHandler，在每次 LLM 返回时立即打日志，
+    使「大模型思考/输出」与「Tool call start/end」按执行顺序交错。
+    """
     if agent is None:
         agent = create_unified_agent()
     input_state = {"messages": [HumanMessage(content=question)]}
+    thinking_callback = _ThinkingSyncCallbackHandler()
+    config = {"callbacks": [thinking_callback]}
     if stream:
-        return agent.stream(input_state, stream_mode="values")
-    return agent.invoke(input_state)
+        return agent.stream(input_state, config=config, stream_mode="values")
+    result = agent.invoke(input_state, config=config)
+    return result
 
 
 def run_agent_interactive(agent=None):

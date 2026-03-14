@@ -43,11 +43,15 @@ class Settings(BaseSettings):
     es_index_documents: str = Field(default="document_report", description="ES index for document chunks")
     es_index_hyperedges: str = Field(default="hyperedges", description="ES index for chunk-uuid mapping")
 
-    # Structured (MySQL + YAML ontology, direct in-process)
+    # Structured (MySQL 业务数据 + 可选 PostgreSQL 语义层)
     datasource_type: Literal["mysql", "postgresql"] = Field(default="mysql")
     datasource_url: str = Field(
         default="mysql+pymysql://root:password@127.0.0.1:3306/demo",
-        description="SQLAlchemy connection URL",
+        description="SQLAlchemy 连接 URL（业务数据，如 MySQL）",
+    )
+    postgresql_datasource_url: str = Field(
+        default="",
+        description="可选。配置后启用 get_data_from_semantic_layer 工具，对 PostgreSQL 语义层执行只读查询（语义表等）",
     )
     ontology_definitions_path: str = Field(
         default="structured/definitions/example.yaml",
