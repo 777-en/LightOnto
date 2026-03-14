@@ -38,12 +38,18 @@ BEGIN
   FOR r IN (SELECT sequencename FROM pg_sequences WHERE schemaname = 'public') LOOP
     EXECUTE 'DROP SEQUENCE IF EXISTS public.' || quote_ident(r.sequencename) || ' CASCADE';
   END LOOP;
-  -- 函数
+  -- 函数（排除扩展所属函数，如 uuid-ossp 的 uuid_nil()）
   FOR r IN (
     SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args
     FROM pg_proc p
     JOIN pg_namespace n ON p.pronamespace = n.oid
     WHERE n.nspname = 'public'
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_depend d
+        WHERE d.objid = p.oid
+          AND d.refclassid = 'pg_extension'::regclass
+          AND d.deptype = 'e'
+      )
   ) LOOP
     EXECUTE 'DROP FUNCTION IF EXISTS public.' || quote_ident(r.proname) || '(' || r.args || ') CASCADE';
   END LOOP;

@@ -50,7 +50,8 @@ class MySQLDataSource(DataSource):
         if self._engine is not None:
             return
         connect_args: dict[str, Any] = {}
-        if "charset" not in self._url and "?" not in self._url.split("/")[-1]:
+        # 始终为连接指定 utf8mb4，避免中文等字符显示为问号（除非 URL 已显式指定 charset）
+        if "charset=" not in self._url.lower():
             connect_args["charset"] = "utf8mb4"
 
         self._engine = create_engine(

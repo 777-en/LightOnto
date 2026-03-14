@@ -13,6 +13,7 @@ RESTART IDENTITY CASCADE;
 
 -- ============================================================================
 -- 第一部分：物理实体 (physical_entity) — 本体中的表
+-- 对应 create_semantic_layer 中的 physical_entity：物理库/模式/表名、数仓分层、llm_context
 -- ============================================================================
 INSERT INTO physical_entity (entity_type, schema_name, table_name, layer, llm_context)
 VALUES
@@ -27,12 +28,11 @@ VALUES
   ('PhysicalTable', 'public', 'das_kpi_fn_all_3', 'DWS',
    'KPI宽表。字段: all_key(指标主键 ORGAN_CODE#ORGAN_TYPE#CURR_CD#DATA_DATE), ORGAN_CODE, ORGAN_TYPE(1=bom机构 2=mova机构), CURR_CD(币种), DATA_DATE(指标日期), NOW_UPD_DATE, INDEX1~INDEXn 指标值。本外币存款/贷款、理财、营业收入等均出自此表。')
 ON CONFLICT (database_name, schema_name, table_name) DO NOTHING;
--- 若建表时 UNIQUE 含 database_name，这里未填 database_name 可能为 NULL，需与建表一致。下面用 COALESCE 兼容：
--- 若 UNIQUE 仅 (schema_name, table_name)，需调整。根据 create_semantic_layer 为 (database_name, schema_name, table_name)，NULL 与 NULL 相等，故只插一条会冲突。改为用 ON CONFLICT 仅当存在唯一约束包含这些列。
--- 建表: UNIQUE(database_name, schema_name, table_name) — 多行 database_name=NULL, schema_name='public', table_name 不同则不冲突。OK。
+-- 建表 UNIQUE(database_name, schema_name, table_name)：未填 database_name 时为 NULL，多行 schema_name/table_name 不同则不冲突。
 
 -- ============================================================================
 -- 第二部分：业务术语 (semantic_term) — 本体实体名与核心指标名
+-- 对应 create_semantic_layer 中的 semantic_term：name、domain、llm_context
 -- ============================================================================
 INSERT INTO semantic_term (name, domain, llm_context)
 VALUES
@@ -58,7 +58,8 @@ VALUES
 ON CONFLICT (name) DO NOTHING;
 
 -- ============================================================================
--- 第三部分：业务维度 (semantic_dimension) — 与 build_database_sql_1222 原始 schema 对齐
+-- 第三部分：业务维度 (semantic_dimension) — 与 build_database_sql 原始 schema 对齐
+-- 对应 create_semantic_layer 中的 semantic_dimension：physical_column 映射物理列，data_type/is_primary_key 供 Agent 生成 SQL
 -- ============================================================================
 INSERT INTO semantic_dimension (name, physical_column, data_type, is_primary_key, llm_context)
 VALUES
@@ -115,12 +116,13 @@ VALUES
   ('all_key', 'all_key', 'string', true, 'KPI表指标主键 ORGAN_CODE#ORGAN_TYPE#CURR_CD#DATA_DATE。'),
   ('ORGAN_TYPE', 'ORGAN_TYPE', 'string', false, 'KPI表机构类型 1=bom 2=mova。'),
   ('CURR_CD', 'CURR_CD', 'string', false, '币种代码。'),
-  ('DATA_DATE', 'DATA_DATE', 'string', false, '数据日期。'),
+  ('DATA_DATE', 'DATA_DATE', 'string', false, '数据日期。格式为YYYYMMDD。'),
   ('NOW_UPD_DATE', 'NOW_UPD_DATE', 'string', false, 'KPI表更新时间。');
 -- 注: semantic_dimension 无 UNIQUE 约束；脚本开头已 TRUNCATE 故可重复执行。
 
 -- ============================================================================
 -- 第四部分：业务指标 (semantic_metric) — 本体 KPI 与取值列
+-- 对应 create_semantic_layer 中的 semantic_metric：calculation_formula(人类可读)、sql_snippet(Agent 执行)、unit
 -- ============================================================================
 INSERT INTO semantic_metric (name, calculation_formula, sql_snippet, unit, llm_context)
 VALUES
@@ -143,6 +145,7 @@ ON CONFLICT (name) DO NOTHING;
 
 -- ============================================================================
 -- 第五部分：表关联路径 (edge_has_join) — 本体 relationships.join_on
+-- 对应 create_semantic_layer 中的 edge_has_join：join_type、join_condition 模板、cardinality 防重复聚合
 -- ============================================================================
 INSERT INTO edge_has_join (source_entity_id, target_entity_id, join_type, join_condition, cardinality)
 SELECT
@@ -179,6 +182,7 @@ WHERE e1.table_name = 'dam_par_organ' AND e2.table_name = 'das_kpi_fn_all_3'
 
 -- ============================================================================
 -- 第六部分：维度归属 (edge_belongs_to) — 维度来自哪张物理表
+-- 对应 create_semantic_layer 中的 edge_belongs_to：Dimension-BELONGS_TO-Entity，is_primary_source 标识主来源
 -- 每个维度至少归属到其所在的物理表；主键/主来源表用 is_primary_source=true，外键或引用列用 false。
 -- ============================================================================
 -- 6.1 主归属：维度的主来源表 (is_primary_source = true)，与原始 schema 一致
@@ -220,9 +224,10 @@ ON CONFLICT (source_dimension_id, target_entity_id) DO NOTHING;
 
 -- ============================================================================
 -- 第七部分：指标加工 (edge_computes) — KPI 来自 das_kpi_fn_all_3
+-- 对应 create_semantic_layer 中的 edge_computes：Entity-COMPUTES-Metric，compute_method 为 Direct_Extract
 -- ============================================================================
-INSERT INTO edge_computes (source_entity_id, target_metric_id, compute_method, update_frequency)
-SELECT e.entity_id, m.metric_id, 'Direct_Extract', '日'
+INSERT INTO edge_computes (source_entity_id, target_metric_id, compute_method)
+SELECT e.entity_id, m.metric_id, 'Direct_Extract'
 FROM physical_entity e
 JOIN semantic_metric m ON m.name IN (
   '本外币公司存款日均余额','人民币公司存款日均余额','外币公司存款日均余额',
@@ -235,6 +240,7 @@ ON CONFLICT (source_entity_id, target_metric_id) DO NOTHING;
 
 -- ============================================================================
 -- 第八部分：术语属性 (edge_has_attribute) — 术语与维度关联（示例）
+-- 对应 create_semantic_layer 中的 edge_has_attribute：Term-HAS_ATTRIBUTE-Dimension，weight 辅助多维分析
 -- ============================================================================
 INSERT INTO edge_has_attribute (source_term_id, target_dimension_id, weight, llm_context)
 SELECT t.term_id, d.dimension_id, 1, '机构主键'
