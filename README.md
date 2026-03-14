@@ -1,6 +1,6 @@
 # Enterprise Semantic LLM Agent
 
-统一智能数据代理，同时支持**非结构化本体**（Neo4j 知识图谱 + Elasticsearch 文档）与**结构化本体**（MySQL + 语义层），根据用户问题自动选择并调用相应工具。支持通过 `generate_code` 动态生成可复用 Python 工具并持久化。
+统一智能数据代理，采用**双层数据库**架构：**PostgreSQL 语义层**（元数据、指标/维度定义、表关联规则）与**业务数据库**（如 MySQL，存放真实业务数据）。Agent 通过语义层 Schema 工具探查元数据，再对语义层或业务库执行只读 SQL，按两段式工作流回答用户问题。
 
 ## 架构
 
@@ -10,81 +10,62 @@
    ▼
 ┌──────────────────────────────────────────────────────────────┐
 │                     LLM Agentic 层                             │
-│  LLM + 统一工具集（根据配置动态注册 + 动态加载生成工具）            │
+│  LLM + 语义层 Schema 工具 + 执行 SQL 工具                       │
 └──────────────────────────┬────────────────────────────────────┘
                            │
 ┌──────────────────────────▼──────────────────────────────────┐
-│                    统一语义层（Semantic）                        │
-│  ┌────────────────────────────────────────────────────────────┐  │
-│  │ 公共：get_ontology_info（info_type=structured/unstructured）   │  │
-│  └────────────────────────────────────────────────────────────┘  │
-│  ┌─────────────────────┐    ┌─────────────────────────────┐  │
-│  │ unstructured/       │    │ structured/                  │  │
-│  │ 非结构化本体          │    │ 结构化本体                   │  │
-│  │ • query_neo4j      │    │ • get_data_from_source       │  │
-│  │ • query_es_*       │    │ • generate_code（生成工具）   │  │
-│  │ Neo4j + ES +       │    │ • call_generated_tool        │  │
-│  │ ontology.json      │    │ • 动态加载 generated_tools/  │  │
-│  └──────────┬─────────┘    └──────────────┬──────────────┘  │
-└─────────────┼──────────────────────────────┼────────────────┘
-              │                               │
-       Neo4j / ES 服务                  MySQL 等结构化库
+│  工具集                                                        │
+│  • list_semantic_layer_tables / get_semantic_layer_table_schema │
+│  • get_<表名>_schema（探查元数据表结构）                         │
+│  • get_data_from_semantic_layer（对语义层执行 SELECT）           │
+│  • get_data_from_source（对业务库执行 SELECT）                   │
+└──────────────────────────┬────────────────────────────────────┘
+                           │
+        ┌──────────────────┴──────────────────┐
+        ▼                                      ▼
+┌───────────────────────┐          ┌───────────────────────┐
+│ 元数据库 (Semantic)    │          │ 业务库 (Business)     │
+│ PostgreSQL 语义层      │          │ MySQL 等               │
+│ semantic_metric,      │          │ 真实业务表与数值        │
+│ physical_entity,      │          │                        │
+│ edge_has_join, ...    │          │                        │
+└───────────────────────┘          └───────────────────────┘
 ```
 
 ## 项目结构
 
 ```
-├── agent/                  # LLM Agentic 模块
-│   ├── agent.py           # 统一 Agent 创建与运行
-│   ├── llm.py             # LLM 工厂
-│   └── prompts.py         # 融合系统提示
-├── unstructured/          # 非结构化本体
-│   ├── tools.py           # Neo4j、ES、JSON 本体工具
-│   ├── ontology_example.json
-│   └── ontology_report.json
-├── structured/             # 结构化本体
-│   ├── semantic/          # 本体注册 + QueryEngine
-│   ├── data/              # MySQL 数据源
-│   ├── definitions/       # YAML 本体定义
-│   ├── generated_tools/   # LLM 生成的 Python 工具（generate_code 持久化）
-│   └── tools.py           # get_data_from_source, generate_code, call_generated_tool
+├── agent/                        # LLM Agentic 模块
+│   ├── agent.py                 # 统一 Agent（SQL 工具 + 语义层 Schema 工具）
+│   ├── llm.py                   # LLM 工厂
+│   ├── prompts.py               # 系统提示（两段式：元数据探查 → 业务查询）
+│   └── semantic_layer_schema_tools.py  # 语义层表 Schema 工具
+├── structured/                   # 结构化数据与查询
+│   ├── semantic/                 # 本体注册 + QueryEngine
+│   ├── data/                     # 数据源（MySQL / PostgreSQL）
+│   ├── definitions/              # YAML 本体定义
+│   └── tools.py                  # get_data_from_source, get_data_from_semantic_layer
+├── scripts/                      # 语义层与数据库脚本
+│   ├── create_semantic_layer.sql         # PostgreSQL 语义层建表
+│   ├── insert_semantic_layer_from_ontology.sql  # 从本体灌入语义层数据
+│   ├── clear_postgres.py         # 清空/截断 PostgreSQL
+│   ├── run_ddl.py / run_query.py # 在容器内执行 DDL/查询
+│   └── install_age_docker.sh    # 可选：Apache AGE 扩展
 ├── config/
-│   └── settings.py       # 统一配置
-├── logs/                  # 日志目录（agent.log 等）
-├── main.py                # CLI 入口
-├── pyproject.toml         # 项目配置（uv/pip）
-├── uv.lock                # 依赖锁文件（uv sync 生成）
-└── requirements.txt       # pip 备用
+│   └── settings.py               # 统一配置
+├── logs/                         # 日志目录（agent.log 等）
+├── main.py                       # CLI 入口（ask / interactive / validate）
+├── pyproject.toml                # 项目配置（uv/pip）
+├── uv.lock                       # 依赖锁文件（uv sync 生成）
+└── requirements.txt              # pip 备用
 ```
 
-## 查询时数据源访问与实现
+## 双层数据库与工具
 
-LLM Agentic 层根据用户问题选择工具；工具调用后，**非结构化**与**结构化**两条链路在底层对数据源的访问方式不同，如下所述。
+- **元数据库（PostgreSQL 语义层）**：存放数据字典、指标定义、物理表映射与关联规则（如 `semantic_metric`、`physical_entity`、`edge_has_join` 等）。Agent 通过 **语义层 Schema 工具**（`list_semantic_layer_tables`、`get_semantic_layer_table_schema`、`get_<表名>_schema`）探查表结构，通过 **`get_data_from_semantic_layer`** 对语义层执行只读 SELECT，获取公式、底表名、JOIN 条件等，**不查真实业务数值**。
+- **业务库（MySQL 等）**：存放真实业务表与数据。Agent 根据 Phase 1 从语义层拿到的元数据，组装最终 SQL，通过 **`get_data_from_source`** 在业务库执行，返回真实数值。数据源与 QueryEngine 仅允许只读 SELECT，禁止写操作。
 
-### 非结构化本体（unstructured/）
-
-| 能力 | 底层数据源 | 访问与实现方式 |
-|------|------------|----------------|
-| **本体 schema** | 本地 JSON 文件 | `get_ontology_info(info_type="unstructured")` 通过 `settings.ontology_path` 读取 JSON 本体（默认 `unstructured/ontology_example.json`），在进程内解析并返回节点类型、关系类型等；无远程调用。 |
-| **图数据查询** | Neo4j | `query_neo4j` 使用官方 `neo4j` 驱动（`GraphDatabase.driver`），通过 `NEO4J_URI` 与认证建立连接；只读 Cypher 经 `session.run()` 执行，结果序列化为 JSON 返回。 |
-| **文档与原文** | Elasticsearch | `query_es_chunks`、`query_es_hyperedges`、`search_es_chunks_by_text` 使用官方 `elasticsearch` 客户端，通过 `ES_HOST`（及可选的 `ES_USER`/`ES_PASSWORD`）连接；对 `document_report`、`hyperedges` 等索引执行 `search` API（terms/match 等），只读 `_source` 指定字段并返回。 |
-
-
-
-### 结构化本体（structured/）
-
-| 能力 | 底层数据源 | 访问与实现方式 |
-|------|------------|----------------|
-| **本体 schema** | YAML 定义文件 | `get_ontology_info(info_type="structured")` 不直接读文件；由 `OntologyRegistry.load_from_files(ontology_definition_files)` 将 `definitions/*.yaml` 加载为内存中的 `OntologySchema`，工具返回 `registry.schema.to_llm_description()`，无运行时数据库访问。 |
-| **业务数据查询** | MySQL（或可扩展的 PostgreSQL 等） | 数据源由 `create_datasource(datasource_type, datasource_url)` 工厂创建（当前实现为 `MySQLDataSource`，基于 SQLAlchemy 连接池）。`get_data_from_source` 将用户/生成的 SQL 交给 `QueryEngine.execute(sql, params)`：先做只读校验（禁止 INSERT/UPDATE/DELETE 等），再调用 `datasource.execute(sql, params)`，返回 `QueryResult`（rows + column_names + row_count），序列化为 JSON 给 Agent。 |
-| **动态生成工具** | 本地 Python 文件 | `generate_code` 根据用户逻辑和本体 schema 调用 LLM 生成 Python 代码，定义 `run(...) -> str`，经语法/安全校验及 `run()` 烟雾测试后持久化到 `generated_tools/`。`call_generated_tool` 动态加载并执行已生成工具。Agent 启动时自动扫描 `generated_tools/*.py` 并注册为工具，下一轮问题即可直接调用。 |
-
-即：**本体**由 YAML 在启动时加载到语义层内存；**业务数据**经「DataSource 抽象 → 具体实现（如 MySQL）→ QueryEngine 校验 → 执行」访问，所有写操作在 QueryEngine 层被拒绝，保证只读；**生成工具**持久化后可在同一轮通过 `call_generated_tool` 调用，下一轮自动加载到工具列表。
-
-### 小结
-
-- **非结构化**：本地 JSON + Neo4j 驱动 + ES 客户端，工具直连各数据源。
-- **结构化**：YAML 本体进内存语义层（OntologyRegistry），业务数据经 DataSource + QueryEngine 统一只读访问（当前为 MySQL）；支持 `generate_code` 动态生成可复用工具并持久化，扩展新数据库类型只需实现 `DataSource` 并在工厂中注册。
+两段式工作流详见 `agent/prompts.py` 中的系统提示（Phase 1 元数据探查 → Phase 2 业务查询与回答）。
 
 ## 快速开始
 
@@ -109,20 +90,32 @@ pip install -r requirements.txt
 cp .env.example .env
 # 编辑 .env，至少填写：
 # - LLM：LLM_PROVIDER, LLM_MODEL, 及对应 API Key（OPENAI_API_KEY / DEEPSEEK_API_KEY 等）
-# - 非结构化（若启用）：NEO4J_URI, NEO4J_PASSWORD, ES_HOST
-# - 结构化（若启用）：DATASOURCE_URL, ONTOLOGY_DEFINITIONS_PATH
+# - 业务库：DATASOURCE_TYPE, DATASOURCE_URL（如 MySQL）
+# - 语义层（可选）：POSTGRESQL_DATASOURCE_URL，配置后启用 get_data_from_semantic_layer
+# - 本体：ONTOLOGY_DEFINITIONS_PATH（YAML 定义路径，供 get_data_from_source 等使用）
 ```
 
-### 3. 使用方式
+### 3. PostgreSQL 语义层初始化（可选）
+
+若使用语义层两段式查询，需先在 PostgreSQL 中建表并灌入元数据：
+
+```bash
+# 建表（需先有 PostgreSQL 实例，如 Docker 容器 postgres-demo）
+python scripts/run_ddl.py scripts/create_semantic_layer.sql
+# 从本体 YAML 灌入语义层数据
+python scripts/run_ddl.py scripts/insert_semantic_layer_from_ontology.sql
+```
+
+详见 `scripts/create_semantic_layer.sql` 与 `scripts/insert_semantic_layer_from_ontology.sql`。
+
+### 4. 使用方式
 
 **单次提问：**
 
 ```bash
-uv run python main.py ask "知识图谱中有哪些类型的实体和关系？"
-python main.py ask "来自上海的客户共有几位？"
-python main.py ask "截至2024年10月15日，中国工商银行天津分行本外币个人消费贷款日均余额是多少？"
-python main.py ask "'各项存款'指标的计算方法是怎样的？"
-python main.py ask "每个品类的商品平均价格是多少？" --stream
+uv run python main.py ask "人民币公司存款日均余额的指标定义和 sql_snippet 是什么？"
+python main.py ask "截至2024年10月15日，天津分行本外币个人消费贷款日均余额是多少？"
+python main.py ask "各项存款指标的计算方法是怎样的？" --stream
 ```
 
 **交互模式：**
@@ -131,7 +124,7 @@ python main.py ask "每个品类的商品平均价格是多少？" --stream
 python main.py interactive
 ```
 
-交互模式下，每轮问题前会重新创建 Agent，以加载 `generate_code` 新生成的工具，使上一轮生成的工具在下一轮即可直接调用。
+每轮问题前会重新创建 Agent。
 
 **校验 YAML 本体：**
 
@@ -148,15 +141,13 @@ python main.py interactive --debug
 
 ## 示例问题
 
-| 问题类型           | 建议工具链                          |
-|--------------------|-------------------------------------|
-| 有哪些实体/关系？   | get_ontology_info                    |
-| 某人工作过的公司？ | get_ontology_info → query_neo4j     |
-| 某 chunk 的原文？  | query_es_chunks                     |
-| 包含某关键词的原文？| search_es_chunks_by_text            |
-| 销售额统计、客户数？| get_ontology_info → get_data_from_source |
-| 创建可复用工具？   | get_ontology_info → generate_code → call_generated_tool |
-| 调用已生成工具？   | 直接调用工具名（如 calculate_total_deposits）或 call_generated_tool |
+| 问题类型               | 建议工具链 |
+|------------------------|------------|
+| 语义层有哪些表？        | list_semantic_layer_tables |
+| 某表有哪些字段？        | get_semantic_layer_table_schema 或 get_<表名>_schema |
+| 某指标的公式 / sql_snippet？ | get_data_from_semantic_layer 查 semantic_metric 等 |
+| 表之间如何 JOIN？       | get_data_from_semantic_layer 查 edge_has_join |
+| 真实业务数值（如某分行某指标） | Phase 1 查语义层 → Phase 2 get_data_from_source |
 
 ## 配置说明
 
@@ -165,33 +156,21 @@ python main.py interactive --debug
 - `LLM_MODEL`：模型名（如 `openai/gpt-4o`、`deepseek/deepseek-chat`）
 - `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `DEEPSEEK_API_KEY`：按提供商配置对应 API Key
 
-**非结构化：**
-- `ONTOLOGY_PATH`：JSON 本体路径（默认 `unstructured/ontology_example.json`）
-- `NEO4J_URI`、`NEO4J_USER`、`NEO4J_PASSWORD`：Neo4j 连接
-- `ES_HOST`、`ES_USER`、`ES_PASSWORD`：Elasticsearch 连接
-- `ES_INDEX_DOCUMENTS`、`ES_INDEX_HYPEREDGES`：ES 索引名
-
-**结构化：**
+**业务库（Business DB）：**
 - `DATASOURCE_TYPE`：数据源类型（mysql / postgresql，默认 mysql）
 - `DATASOURCE_URL`：SQLAlchemy 连接 URL（如 `mysql+pymysql://user:pass@host:3306/db`）
 - `ONTOLOGY_DEFINITIONS_PATH`：YAML 本体定义路径，逗号分隔（如 `structured/definitions/gonghang_ontology.yaml`）
-- `GENERATED_TOOLS_PATH`：生成工具持久化目录（默认 `structured/generated_tools`）
 
-**功能开关：**
-- `ENABLE_UNSTRUCTURED`：启用非结构化工具（默认 true）
-- `ENABLE_STRUCTURED`：启用结构化工具（默认 true）
-- 若仅部署一种数据源，可关闭另一种以减少无效工具
+**语义层（Semantic Layer，可选）：**
+- `POSTGRESQL_DATASOURCE_URL`：PostgreSQL 连接 URL（如 `postgresql+psycopg2://user:pass@host:5432/db`）。配置后启用 `get_data_from_semantic_layer`，用于对语义层表执行只读 SELECT。
 
 ## 数据约定
 
-**非结构化：**
+**PostgreSQL 语义层：**
 
-- ES `document_report`：字段 `chunk_id`, `text`
-- ES `hyperedges`：字段 `chunk_id`, `uuids`
-- Neo4j：节点/关系按 ontology JSON 中的 `type_def` 作为标签
+- 表结构见 `scripts/create_semantic_layer.sql`（点表：`semantic_term`、`physical_entity`、`semantic_dimension`、`semantic_metric`、`knowledge_evidence`、`governance_policy`、`agent_action`；边表：`edge_has_join`、`edge_computes`、`edge_belongs_to`、`edge_has_attribute` 等）。
+- 示例数据由 `scripts/insert_semantic_layer_from_ontology.sql` 从本体 YAML 灌入；依赖扩展：`uuid-ossp`、`vector`。
 
-**结构化：**
+**业务库（MySQL 等）：**
 
-- MySQL：按 `structured/definitions/*.yaml` 定义的表结构
-- 初始化：`mysql -u root -p < structured/definitions/init_db.sql`
-- 生成工具：`structured/generated_tools/*.py`，每个模块需定义 `run(...) -> str`，经校验后由 Agent 动态加载
+- 按 `structured/definitions/*.yaml` 定义的表结构；初始化方式见各定义与项目内 SQL 脚本。
