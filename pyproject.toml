@@ -27,6 +27,7 @@ dependencies = [
     # CLI
     "typer>=0.13.0",
     "rich>=13.9.0",
+    "sentence-transformers>=5.3.0",
 ]
 
 [tool.uv]

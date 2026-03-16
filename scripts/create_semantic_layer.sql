@@ -85,24 +85,26 @@ CREATE TABLE semantic_metric (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 5. 业务证据与向量切片融合表 (Knowledge Evidence)
--- 由非结构化数据组成的业务经验知识库，用于支持 Agent 的推理和分析
 CREATE TABLE knowledge_evidence (
     evidence_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     name VARCHAR(255) NOT NULL,            -- 证据标题（如：Q3财报营收对齐会议纪要）
-    evidence_type VARCHAR(50) CHECK (evidence_type IN ('Golden_SQL', 'Meeting_Note', 'Wiki_Rule')), -- 证据类型（如 Golden_SQL 金标准 SQL, Meeting_Note 会议纪要, Wiki_Rule 知识库规则）
-    raw_text TEXT NOT NULL,    -- 直接存储未经任何加工的原始文本语料            
-    confidence_score INT CHECK (confidence_score BETWEEN 0 AND 100), -- 置信度（0-100），用于衡量证据的可信度。可以用于指导系统召回时的优先级排序
-    llm_context TEXT NOT NULL,       -- 提炼字段：经过 Chunking 或清洗后，直接喂给大模型的精华片段      
-    embedding vector(1536),             -- 向量字段：针对文本内容生成的向量化表达
-    related_entities UUID[] NOT NULL, -- 相关实体: 证据关联的实体，用于后续的推理和分析
+    evidence_type VARCHAR(50) CHECK (
+        evidence_type IS NULL
+        OR evidence_type IN ('Golden_SQL', 'Meeting_Note', 'Wiki_Rule')
+    ),                                     -- 证据类型：语义上的证据类别；无法明确时可置 NULL
+    raw_text TEXT NOT NULL,                -- 原始文本语料
+    confidence_score INT CHECK (confidence_score BETWEEN 0 AND 100), -- 置信度（0-100），用于召回排序
+    llm_context TEXT NOT NULL,             -- 提炼后直接喂给大模型的精华片段
+    embedding vector(1024),                -- 文本向量，使用 BAAI/bge-m3 (1024 维) 进行相似度检索
     status VARCHAR(20) DEFAULT 'Active',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (name)
 );
 
--- 针对证据表直接建立向量索引，支持毫秒级相似度召回
-CREATE INDEX idx_evidence_vector_hnsw ON knowledge_evidence USING hnsw (embedding vector_cosine_ops);
+-- 针对证据表建立向量索引 + 常用过滤索引，支持毫秒级相似度召回与快速过滤
+CREATE INDEX IF NOT EXISTS idx_evidence_vector_hnsw ON knowledge_evidence USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX IF NOT EXISTS idx_evidence_type_status ON knowledge_evidence (evidence_type, status);
 
 -- 6. 治理策略表 (Governance Policies)
 -- 定义数据脱敏、过滤、屏蔽等治理策略，用于保护敏感数据

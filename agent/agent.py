@@ -103,9 +103,11 @@ def _collect_tools() -> List[BaseTool]:
     tools: List[BaseTool] = []
     from structured.tools import build_query_only_tools
     from agent.semantic_layer_schema_tools import get_all_semantic_layer_schema_tools
+    from agent.knowledge_evidence_tools import get_knowledge_evidence_tools
 
     tools.extend(build_query_only_tools())
     tools.extend(get_all_semantic_layer_schema_tools())
+    tools.extend(get_knowledge_evidence_tools())
 
     if not tools:
         raise RuntimeError("No tools available.")
